@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fényvillamos-térkép</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* Layout: full-bleed map; a night-sky control panel docked left on desktop, bottom sheet on phones */
+:root{
+  --night:#141a2e; --night-2:#1d2540; --ink:#eef0f8; --muted:#a5abc4; --line:#2c3556;
+  --gold:#ffc93c; --bg:#141a2e;
+  --display:"Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
+  --body:Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme:dark;
+}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--body)}
+#map{position:fixed;inset:0;background:#0d1120}
+.panel{position:fixed;z-index:1000;top:max(12px,env(safe-area-inset-top,0px));left:max(12px,env(safe-area-inset-left,0px));bottom:max(12px,env(safe-area-inset-bottom,0px));width:340px;
+  display:flex;flex-direction:column;background:color-mix(in srgb,var(--night) 94%,transparent);backdrop-filter:blur(8px);
+  border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.45);overflow:hidden}
+.head{padding:16px 16px 12px;border-bottom:1px solid var(--line);display:grid;gap:10px}
+h1{font:800 22px/1.1 var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+h1 span{color:var(--gold);text-shadow:0 0 14px rgba(255,201,60,.55)}
+.datebar{display:flex;gap:6px;align-items:center}
+.datebar button,.datebar input{font:600 14px var(--body);color:var(--ink);background:var(--night-2);border:1px solid var(--line);border-radius:9px;height:36px}
+.datebar button{width:36px;cursor:pointer}
+.datebar button.today{width:auto;padding:0 10px}
+.datebar input{flex:1;min-width:0;padding:0 8px;color-scheme:dark}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.daylabel{font:600 13px var(--body);color:var(--muted)}
+.body{overflow:auto;padding:12px 16px 16px;display:grid;gap:12px;align-content:start}
+.event{background:linear-gradient(135deg,#3a2a00,#2a1f4a);border:1px solid #6b5313;border-radius:10px;padding:10px 12px}
+.event b{color:var(--gold)}
+.types{display:grid;gap:6px}
+.type{display:grid;grid-template-columns:18px 1fr;gap:8px;align-items:start;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--night-2);cursor:pointer;text-align:left;color:var(--ink);font:inherit}
+.type[aria-pressed="false"]{opacity:.42}
+.type .sw{width:14px;height:14px;border-radius:50%;margin-top:3px;box-shadow:0 0 10px var(--c);background:var(--c)}
+.type .nm{font-weight:600}
+.type .ln{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.chip{font:600 11.5px var(--body);padding:1px 7px;border-radius:5px;background:#ffd800;color:#111;font-variant-numeric:tabular-nums}
+.chip.sure{box-shadow:0 0 0 2px var(--gold),0 0 10px var(--gold)}
+.type .st{font-size:12px;color:var(--muted);margin-top:3px}
+.uv{border:1px solid #6b5313;border-radius:10px;padding:10px 12px;background:#231d10}
+.uv h2{font:800 15px var(--display);margin:0 0 6px;color:var(--gold)}
+.uv .dir{margin-top:6px;font-size:12.5px}
+.uv .dir b{display:block;font-weight:600}
+.uv .times{font-variant-numeric:tabular-nums;color:#ffe7a6}
+.legend{font-size:12px;color:var(--muted);display:grid;gap:4px}
+.legend i{display:inline-block;width:26px;height:0;border-top:4px solid var(--gold);vertical-align:middle;margin-right:6px}
+.legend i.may{border-top:3px dashed var(--muted)}
+.src{font-size:11.5px;color:var(--muted)}
+.src a{color:var(--muted)}
+.toggle{display:none}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--night);color:var(--ink);border:1px solid var(--line)}
+.leaflet-popup-content{margin:10px 12px;font:13px/1.45 var(--body)}
+.leaflet-popup-content h3{font:800 16px var(--display);margin:0 0 2px}
+.leaflet-popup-content .pd{color:var(--muted);font-size:12px;margin-bottom:6px}
+.leaflet-popup-content a.go{display:inline-block;margin-top:8px;padding:6px 10px;border-radius:8px;background:var(--gold);color:#1a1300;font-weight:600;text-decoration:none}
+.leaflet-container a.leaflet-popup-close-button{color:var(--muted)}
+.prow{display:flex;gap:6px;align-items:center}
+.prow i{width:10px;height:10px;border-radius:50%;flex:none}
+.basemap{position:fixed;z-index:1000;right:max(12px,env(safe-area-inset-right,0px));top:max(12px,env(safe-area-inset-top,0px));display:flex;flex-direction:column;gap:6px}
+.basemap button{font:600 12.5px var(--body);color:var(--ink);background:var(--night);border:1px solid var(--line);border-radius:9px;padding:7px 10px;cursor:pointer}
+.basemap button[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
+.ph{width:46px;height:46px;border-radius:9px;border:2px solid var(--gold);box-shadow:0 2px 10px rgba(0,0,0,.5);overflow:hidden;background:var(--night)}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph-pop img{display:block;width:260px;max-width:70vw;border-radius:8px;margin-bottom:6px}
+.ph-note{position:fixed;z-index:1000;right:max(12px,env(safe-area-inset-right,0px));top:calc(max(12px,env(safe-area-inset-top,0px)) + 150px);max-width:200px;font-size:12px;color:var(--muted);background:var(--night);border:1px solid var(--line);border-radius:9px;padding:6px 9px}
+.leaflet-control-attribution{font-size:10px}
+@media (max-width:720px){
+  .panel{top:auto;left:0;right:0;bottom:0;width:auto;max-height:52vh;border-radius:16px 16px 0 0;border-bottom:0;padding-bottom:env(safe-area-inset-bottom,0px)}
+  .head,.body{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .panel.min .body{display:none}
+  .toggle{display:block;position:absolute;right:max(12px,env(safe-area-inset-right,0px));top:12px;font:600 12px var(--body);background:var(--night-2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:5px 9px}
+  h1{font-size:19px;padding-right:80px}
+  .leaflet-bottom.leaflet-right{bottom:auto;top:0;right:auto;left:0}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div id="map" role="application" aria-label="Budapest térkép a fényvillamosok vonalaival"></div>
+<div class="basemap" role="group" aria-label="Alaptérkép">
+  <button data-bm="osm" aria-pressed="true">OSM</button>
+  <button data-bm="esri" aria-pressed="false">Esri</button>
+  <button id="locate">Hol vagyok?</button>
+  <button id="photos" aria-pressed="true" hidden>Fotók</button>
+</div>
+<aside class="panel" id="panel">
+  <div class="head">
+    <h1><span>Fény</span>villamosok térképe</h1>
+    <button class="toggle" id="toggle" aria-expanded="true">Elrejt</button>
+    <div class="datebar">
+      <button id="prev" aria-label="Előző nap">‹</button>
+      <input type="date" id="date" min="2026-11-27" max="2027-01-10" aria-label="Nap">
+      <button id="next" aria-label="Következő nap">›</button>
+      <button id="today" class="today">Ma</button>
+    </div>
+    <div class="daylabel" id="daylabel"></div>
+  </div>
+  <div class="body" id="body"></div>
+</aside>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="config.js" onerror="void 0"></script>
+<script>
+const DATA = /*DATA*/null;
+const SEASON = ['2026-11-27','2027-01-10'];
+const FEED_END = '2027-01-01';
+// Plakát: „A villamosok az alábbi vonalakon közlekedhetnek” (BKK, 2026)
+const TYPES = [
+  {id:'uv',  name:'Ganz UV',             color:'#ffc93c', lines:['1','2','12','14','19','42','47','49','50','56A','14-41','18','42-50','62A-69'], except:['12-24','12-31']},
+  {id:'caf', name:'CAF5',                color:'#36c5ff', lines:['1','17','19','42','50','56'], except:[]},
+  {id:'kcsv',name:'KCSV-7',              color:'#ff4d6d', lines:['1','2','23'], except:[]},
+  {id:'ics', name:'Ganz csuklós (ICS)',  color:'#4ee07a', lines:['1','47','49'], except:[]},
+  {id:'comb',name:'Combino',             color:'#ff6ef0', lines:['1','4-6','4','6'], except:[]},
+  {id:'tw',  name:'TW 6000 („hannoveri”)',color:'#ff9b3d', lines:['1','24','51A','52','62','62A','69'], except:['12-24']},
+  {id:'tat', name:'Tatra',               color:'#b18cff', lines:['1','12','14','41','56','59','61'], except:['12-24']},
+  {id:'sgp', name:'Fogaskerekű (SGP)',   color:'#2ee6c8', lines:['60'], except:['12-24'], from:'2026-12-19'},
+];
+const BUS = {id:'bus', name:'Fénybusz, fénytroli, Mikulásbusz', color:'#ffffff'};
+const HU_DAYS=['vasárnap','hétfő','kedd','szerda','csütörtök','péntek','szombat'];
+const HU_MON=['január','február','március','április','május','június','július','augusztus','szeptember','október','november','december'];
+
+const hidden = new Set(['bus']);
+try{ JSON.parse(localStorage.getItem('fv-hidden')||'null')?.forEach(x=>hidden.add(x)); }catch(e){}
+
+const map = L.map('map',{zoomControl:false,preferCanvas:false}).setView([47.497,19.06],12);
+L.control.zoom({position:'bottomright'}).addTo(map);
+// tile.openstreetmap.org expects a valid Referer header, so it works only when the page is served from a website (http/https).
+// Opened as a local file, the page falls back to Esri's keyless street map.
+const ATTR='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> közreműködők';
+const LOCAL = location.protocol==='file:';
+const BASES={
+  osm:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:ATTR}),
+  esri:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Térkép: © Esri, HERE, Garmin, © OpenStreetMap közreműködők, GIS-felhasználói közösség'}),
+};
+let base=null, osmErr=0;
+BASES.osm.on('tileerror',()=>{ if(++osmErr===3 && base==='osm') setBase('esri'); });
+function setBase(k){
+  if(base) BASES[base].remove(); base=k; BASES[k].addTo(map);
+  document.querySelectorAll('[data-bm]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.bm===k));
+}
+document.querySelectorAll('[data-bm]').forEach(b=>b.onclick=()=>setBase(b.dataset.bm));
+if(LOCAL) document.querySelector('[data-bm="osm"]').hidden=true;
+setBase(LOCAL?'esri':'osm');
+
+let me=null;
+document.getElementById('locate').onclick=()=>{
+  if(!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(p=>{
+    const ll=[p.coords.latitude,p.coords.longitude];
+    if(me) me.remove();
+    me=L.circleMarker(ll,{radius:7,color:'#fff',weight:3,fillColor:'#3b82f6',fillOpacity:1}).addTo(map).bindPopup('Itt vagy');
+    map.setView(ll,14);
+  },()=>{},{enableHighAccuracy:true,timeout:10000});
+};
+
+// --- helpers
+const iso = d => d.toISOString().slice(0,10);
+function parse(s){ const [y,m,d]=s.split('-').map(Number); return new Date(Date.UTC(y,m-1,d)); }
+function addDays(s,n){ const d=parse(s); d.setUTCDate(d.getUTCDate()+n); return iso(d); }
+function todayStr(){ const n=new Date(); const p=x=>String(x).padStart(2,'0');
+  return `${n.getFullYear()}-${p(n.getMonth()+1)}-${p(n.getDate())}`; }
+function label(s){ const d=parse(s); return `${d.getUTCFullYear()}. ${HU_MON[d.getUTCMonth()]} ${d.getUTCDate()}., ${HU_DAYS[d.getUTCDay()]}`; }
+const esc = s => String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const gmaps = (lat,lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=transit`;
+
+function festByName(n){ return Object.values(DATA.fest).find(f=>f.name===n+'❆'); }
+function geoFor(key){
+  if(DATA.lines[key]) return DATA.lines[key].geo;
+  const f=festByName(key); if(f) return f.geo;
+  if(key.includes('-')) return key.split('-').flatMap(k=>DATA.lines[k]?DATA.lines[k].geo:[]);
+  return [];
+}
+function descFor(key){ return DATA.lines[key]?.desc || festByName(key)?.desc || ''; }
+
+// Polyline drawn a fixed number of pixels to the side, so several tram types on one line sit side by side.
+const OffsetLine = L.Polyline.extend({
+  initialize(latlngs,opts){ this._orig=latlngs.map(p=>L.latLng(p)); L.Polyline.prototype.initialize.call(this,this._orig,opts); },
+  onAdd(m){ L.Polyline.prototype.onAdd.call(this,m); this._re=()=>this._apply(); m.on('zoomend',this._re); this._apply(); },
+  onRemove(m){ m.off('zoomend',this._re); L.Polyline.prototype.onRemove.call(this,m); },
+  _apply(){
+    const off=this.options.px||0, m=this._map; if(!m) return;
+    if(!off){ this.setLatLngs(this._orig); return; }
+    const z=m.getZoom(), P=this._orig.map(ll=>m.project(ll,z)), n=P.length, out=[];
+    for(let i=0;i<n;i++){
+      const a=P[Math.max(0,i-1)], b=P[Math.min(n-1,i+1)];
+      let dx=b.x-a.x, dy=b.y-a.y; const l=Math.hypot(dx,dy)||1; dx/=l; dy/=l;
+      out.push(m.unproject(L.point(P[i].x-dy*off,P[i].y+dx*off),z));
+    }
+    this.setLatLngs(out);
+  }
+});
+
+const layer = L.layerGroup().addTo(map);
+const panel=document.getElementById('panel');
+let state = null;
+
+function plan(day){
+  // returns {event, entries:[{type, key, sure}], uv:{route,days}|null, uvNote}
+  const res={entries:[],uv:null,uvNote:'',event:null,inSeason: day>=SEASON[0] && day<=SEASON[1]};
+  if(!res.inSeason) return res;
+  const md=day.slice(5);
+  if(day==='2026-11-27'){
+    res.event='Ma este 18 óra után indul a fényflotta-karaván a Hungária kocsiszínből, minden típus az <b>1-es villamos</b> vonalán.';
+    TYPES.filter(t=>t.id!=='sgp').forEach(t=>res.entries.push({type:t,key:'1',sure:true}));
+  } else {
+    for(const t of TYPES){
+      if(t.except.includes(md) || (t.from && day<t.from)) continue;
+      if(t.id==='uv' && day<=FEED_END){
+        const f=Object.values(DATA.fest).find(f=>f.type==='0' && f.days[day.replace(/-/g,'')]);
+        if(f){ const key=f.name.replace('❆',''); res.uv={f,key,day:f.days[day.replace(/-/g,'')]};
+               res.entries.push({type:t,key,sure:true,fest:f}); }
+        else res.uvNote='A BKK menetrendje szerint ezen a napon nincs külön UV fényvillamos-járat.';
+        continue;
+      }
+      t.lines.forEach(k=>res.entries.push({type:t,key:k,sure:false}));
+    }
+  }
+  if(day<=FEED_END){
+    for(const f of Object.values(DATA.fest)) if(f.type!=='0' && f.days[day.replace(/-/g,'')])
+      res.entries.push({type:BUS,key:f.name,sure:true,fest:f});
+  }
+  return res;
+}
+
+function popupHtml(e,latlng,types){
+  const desc=e.fest?e.fest.desc:descFor(e.key);
+  const rows=types.map(x=>`<div class="prow"><i style="background:${x.type.color}"></i>${esc(x.type.name)}${x.sure?' · <b>menetrend szerint</b>':' · közlekedhet'}</div>`).join('');
+  return `<h3>${esc(e.fest?e.fest.name:e.key)}</h3><div class="pd">${esc(desc)}</div>${rows}
+    <a class="go" href="${gmaps(latlng.lat.toFixed(5),latlng.lng.toFixed(5))}" target="_blank" rel="noopener">Útvonalterv ide</a>`;
+}
+
+function draw(){
+  layer.clearLayers();
+  const byKey={};
+  for(const e of state.entries){ if(hidden.has(e.type.id)) continue; (byKey[e.key+(e.type.id==='bus'?'#b':'')] ||= []).push(e); }
+  const order=[...TYPES.map(t=>t.id),'bus'];
+  const sureLayers=[];
+  for(const [k,list] of Object.entries(byKey)){
+    list.sort((a,b)=>order.indexOf(a.type.id)-order.indexOf(b.type.id));
+    const n=list.length, w=list.some(x=>x.sure)&&n===1?6:4;
+    list.forEach((e,i)=>{
+      const geo=e.fest?e.fest.geo:geoFor(e.key);
+      const px=(i-(n-1)/2)*(w+1);
+      for(const g of geo){
+        if(e.sure){ // glow underlay
+          const glow=new OffsetLine(g,{px,color:e.type.color,weight:w+10,opacity:.22,interactive:false}); layer.addLayer(glow); }
+        const pl=new OffsetLine(g,{px,color:e.type.color,weight:w,opacity:e.sure?1:.9,dashArray:e.sure?null:'8 6',lineCap:'round'});
+        pl.on('click',ev=>L.popup().setLatLng(ev.latlng).setContent(popupHtml(e,ev.latlng,list)).openOn(map));
+        layer.addLayer(pl);
+        if(e.sure) sureLayers.push(pl);
+      }
+      if(e.fest && e.sure){
+        for(const [name,ll] of Object.entries(e.fest.stops)){
+          L.circleMarker(ll,{radius:4,color:'#1a1300',weight:1.5,fillColor:e.type.color,fillOpacity:1})
+            .bindPopup(`<h3>${esc(name)}</h3><div class="pd">${esc(e.fest.name)} megálló</div><a class="go" href="${gmaps(ll[0],ll[1])}" target="_blank" rel="noopener">Útvonalterv ide</a>`)
+            .addTo(layer);
+        }
+      }
+    });
+  }
+  return sureLayers;
+}
+
+function render(day, fit){
+  state=plan(day);
+  document.getElementById('date').value=day;
+  document.getElementById('daylabel').textContent=label(day)+(day===todayStr()?' · ma':'');
+  const b=document.getElementById('body'); let h='';
+  if(!state.inSeason){
+    h+=`<div class="event">A fényvillamosok 2026. november 27. és 2027. január 10. között járnak. Válassz napot ebből az időszakból.</div>`;
+  }
+  if(state.event) h+=`<div class="event">${state.event}</div>`;
+  if(state.uv){
+    const f=state.uv.f;
+    h+=`<div class="uv"><h2>UV fényvillamos: ${esc(f.name)}</h2><div class="pd">${esc(f.desc)}</div>`;
+    for(const [dir,times] of Object.entries(state.uv.day)) h+=`<div class="dir"><b>${esc(dir)}</b><span class="times">${times.join(' · ')}</span></div>`;
+    h+=`</div>`;
+  } else if(state.uvNote && state.inSeason) h+=`<div class="src">${state.uvNote}</div>`;
+  if(state.inSeason){
+    h+='<div class="types">';
+    const groups=[...TYPES,BUS].map(t=>({t,es:state.entries.filter(e=>e.type===t)}));
+    for(const {t,es} of groups){
+      if(t===BUS && !es.length) continue;
+      const off=!es.length;
+      const status = off ? (t.from && state.inSeason && parse(document.getElementById('date').value)<parse(t.from) ? 'December 19-től jár' : 'Ezen a napon nem jár')
+                         : es.some(e=>e.sure) ? (state.event?'A karavánban':'Menetrend szerint') : 'Ezeken a vonalakon tűnhet fel';
+      h+=`<button class="type" data-id="${t.id}" aria-pressed="${!hidden.has(t.id)&&!off}" ${off?'disabled':''} style="--c:${t.color}">
+        <span class="sw"></span><span><span class="nm">${esc(t.name)}</span>
+        <span class="ln">${es.map(e=>`<span class="chip${e.sure?' sure':''}">${esc(e.fest?e.fest.name:e.key)}</span>`).join('')}</span>
+        <span class="st">${status}</span></span></button>`;
+    }
+    h+='</div>';
+    h+=`<div class="legend"><div><i></i>menetrend szerint közlekedik</div><div><i class="may"></i>ezen a vonalon tűnhet fel (a BKK nem adja meg előre, melyik nap)</div><div>Kattints egy vonalra vagy megállóra az útvonaltervhez.</div></div>`;
+  }
+  h+=`<div class="src">Forrás: BKK „Fényvillamosok közlekedése” plakát (2026) és a BKK nyilvános GTFS-menetrendje (${DATA.feed}, 2027. jan. 1-ig). Az UV pontos útvonala és indulásai ebből jönnek, a többi típusnál csak a lehetséges vonalakat adja meg a BKK. Részletek: <a href="https://bkk.hu/unnepijaratok" target="_blank" rel="noopener">bkk.hu/unnepijaratok</a></div>`;
+  b.innerHTML=h;
+  b.querySelectorAll('.type').forEach(el=>el.onclick=()=>{
+    const id=el.dataset.id; hidden.has(id)?hidden.delete(id):hidden.add(id);
+    try{localStorage.setItem('fv-hidden',JSON.stringify([...hidden]))}catch(e){}
+    render(document.getElementById('date').value,false);
+  });
+  const sure=draw();
+  if(fit){
+    const all=sure.length?sure:layer.getLayers().filter(l=>l instanceof L.Polyline);
+    if(all.length){
+      const phone=innerWidth<=720, r=panel.getBoundingClientRect();
+      const opt=phone?{paddingTopLeft:[24,24],paddingBottomRight:[24,(panel.classList.contains('min')?r.height:Math.round(innerHeight*0.52))+16]}
+                     :{paddingTopLeft:[r.right+24,24],paddingBottomRight:[110,24]};
+      map.fitBounds(L.featureGroup(all).getBounds(),{...opt,maxZoom:14});
+    }
+  }
+}
+
+function clamp(d){ return d<SEASON[0]?SEASON[0]:d>SEASON[1]?SEASON[1]:d; }
+document.getElementById('prev').onclick=()=>render(clamp(addDays(document.getElementById('date').value,-1)),true);
+document.getElementById('next').onclick=()=>render(clamp(addDays(document.getElementById('date').value,1)),true);
+document.getElementById('today').onclick=()=>render(clamp(todayStr()),true);
+document.getElementById('date').onchange=e=>{ if(e.target.value) render(clamp(e.target.value),true); };
+const tg=document.getElementById('toggle');
+tg.onclick=()=>{ const m=panel.classList.toggle('min'); tg.textContent=m?'Mutat':'Elrejt'; tg.setAttribute('aria-expanded',!m); };
+render(clamp(todayStr()),true);
+
+// --- Photos from an Immich shared album (read-only share link, served through the same-origin /immich proxy)
+const CFG = Object.assign({immichBase:'/immich', shareKey:'', shareUrl:''}, window.FV_CONFIG||{});
+const photoLayer = L.layerGroup();
+async function loadPhotos(){
+  if(!CFG.shareKey || location.protocol==='file:') return;
+  const q = 'key='+encodeURIComponent(CFG.shareKey);
+  const api = p => fetch(`${CFG.immichBase}/api/${p}${p.includes('?')?'&':'?'}${q}`).then(r=>{ if(!r.ok) throw new Error(r.status+' '+p); return r.json(); });
+  let assets=[];
+  try{
+    const link = await api('shared-links/me');
+    assets = link.assets||[];
+    if(link.album?.id){
+      const album = await api(`albums/${link.album.id}`);
+      if(album.assets?.length) assets = album.assets;
+    }
+    // Some Immich versions leave exifInfo out of list responses: fetch it per photo.
+    const need = assets.filter(a=>a.type!=='VIDEO' && !a.exifInfo);
+    for(let i=0;i<need.length;i+=6){
+      const got = await Promise.all(need.slice(i,i+6).map(a=>api(`assets/${a.id}`).catch(()=>null)));
+      got.forEach((g,j)=>{ if(g) need[i+j].exifInfo=g.exifInfo; });
+    }
+  }catch(e){ console.warn('Immich', e); showPhotoNote('A fotókat most nem sikerült betölteni.'); return; }
+  let n=0;
+  for(const a of assets){
+    const ex=a.exifInfo||{}; if(ex.latitude==null || ex.longitude==null) continue; n++;
+    const th=`${CFG.immichBase}/api/assets/${a.id}/thumbnail?size=thumbnail&${q}`;
+    const pv=`${CFG.immichBase}/api/assets/${a.id}/thumbnail?size=preview&${q}`;
+    const when=ex.dateTimeOriginal||a.fileCreatedAt;
+    const d=when?new Date(when).toLocaleString('hu-HU',{timeZone:'Europe/Budapest',dateStyle:'medium',timeStyle:'short'}):'';
+    const ll=[ex.latitude,ex.longitude];
+    L.marker(ll,{icon:L.divIcon({className:'',html:`<div class="ph"><img loading="lazy" src="${th}" alt=""></div>`,iconSize:[46,46],iconAnchor:[23,23]})})
+      .bindPopup(`<div class="ph-pop"><a href="${CFG.shareUrl||'#'}" target="_blank" rel="noopener"><img src="${pv}" alt="Fotó"></a><div class="pd">${esc(d)}${ex.city?' · '+esc(ex.city):''}</div><a class="go" href="${gmaps(ll[0].toFixed(5),ll[1].toFixed(5))}" target="_blank" rel="noopener">Útvonalterv ide</a></div>`,{maxWidth:300})
+      .addTo(photoLayer);
+  }
+  const btn=document.getElementById('photos'); btn.hidden=false; btn.textContent=`Fotók (${n})`;
+  let on=true; try{ on=localStorage.getItem('fv-photos')!=='off'; }catch(e){}
+  const set=v=>{ on=v; v?photoLayer.addTo(map):photoLayer.remove(); btn.setAttribute('aria-pressed',v); try{localStorage.setItem('fv-photos',v?'on':'off')}catch(e){} };
+  btn.onclick=()=>set(!on); set(on);
+  if(!n) showPhotoNote('Az albumban még nincs helyadattal ellátott fotó.');
+}
+function showPhotoNote(s){ const d=document.createElement('div'); d.className='ph-note'; d.textContent=s; document.body.appendChild(d); setTimeout(()=>d.remove(),8000); }
+loadPhotos();
+</script>
+</body>
+</html>
