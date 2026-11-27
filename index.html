@@ -84,6 +84,11 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .basemap button[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
 .veh{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--c);color:#111;font:800 10px var(--body);border:2px solid #fff;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 45%,transparent),0 0 16px var(--c)}
 .veh.stale{opacity:.5}
+.veh{position:relative}
+.veh .dir{position:absolute;inset:-14px;pointer-events:none}
+.veh .dir::before{content:"";position:absolute;left:50%;top:0;transform:translateX(-50%);border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:12px solid var(--c);filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff)}
+.hs{font-weight:600;margin:2px 0 4px}
+.live-item .hs2{margin-left:0;color:var(--muted)}
 @media (prefers-reduced-motion:no-preference){.veh{animation:pulse 2s ease-in-out infinite}}
 @keyframes pulse{50%{box-shadow:0 0 0 7px color-mix(in srgb,var(--c) 25%,transparent),0 0 22px var(--c)}}
 .live-box{display:grid;gap:6px;font-size:12.5px}
@@ -421,17 +426,14 @@ async function loadPhotos(){
 }
 function showPhotoNote(s){ const d=document.createElement('div'); d.className='ph-note'; d.textContent=s; document.body.appendChild(d); setTimeout(()=>d.remove(),8000); }
 
-// --- Live positions of the festive vehicles (BKK FUTÁR). Key: config.js (futarKey) or entered on this device; self-hosted: proxy (futarProxy) adds it.
+// --- Live positions of the festive vehicles (BKK FUTÁR). The API key lives in a backend proxy (Cloudflare Worker or self-hosted Nginx): config.js futarProxy.
 const LIVE_TYPES = Object.fromEntries([...TYPES,...XTRA].map(t=>[t.id,t]));
 const PLATES = Object.assign({ V2202:'caf', V1347:'kcsv', V4064:'tat', V2038:'comb', V1608:'tw', V1441:'ics', JARMU1:'uv' }, CFG.plates||{});
 const liveLayer = L.layerGroup();
 var liveOn=false, liveTimer=null, liveData=null, liveErr='';
-function futarKey(){ if(CFG.futarKey) return CFG.futarKey; try{ return localStorage.getItem('fv-futar-key')||''; }catch(e){ return ''; } }
+try{ localStorage.removeItem('fv-futar-key'); }catch(e){}
 function liveUrl(){
-  const q='lat=47.4979&lon=19.0802&radius=20000&includeReferences=false';
-  if(CFG.futarProxy) return `${CFG.futarProxy}/vehicles?${q}`;
-  const k=futarKey(); if(!k) return null;
-  return `https://go.bkk.hu/api/query/v1/ws/otp/api/where/vehicles-for-location.json?${q}&key=${encodeURIComponent(k)}`;
+  return CFG.futarProxy ? `${CFG.futarProxy}/vehicles?lat=47.4979&lon=19.0802&radius=20000&includeReferences=false` : null;
 }
 function classify(v){
   const plate=v.licensePlate||'', rid=v.routeId||'';
@@ -446,7 +448,8 @@ async function liveTick(){
     const r=await fetch(url); const d=await r.json();
     if(!r.ok || d.code && d.code!==200) throw new Error(d.text||r.status);
     const now=Date.now()/1000;
-    liveData=(d.data?.list||[]).map(v=>({v,type:classify(v)})).filter(x=>x.type && x.v.location && now-(x.v.lastUpdateTime||now)<600);
+    const raw = d.list ? d.list.map(x=>({licensePlate:x.p,label:x.l,routeId:x.r,tripId:x.trip,location:{lat:x.lat,lon:x.lon},bearing:x.b,lastUpdateTime:x.u,headsign:x.h,stopName:x.s,status:x.st})) : (d.data?.list||[]);
+    liveData=raw.map(v=>({v,type:classify(v)})).filter(x=>x.type && x.v.location && now-(x.v.lastUpdateTime||now)<600);
     liveErr='';
   }catch(e){ liveErr=String(e.message||e); console.warn('FUTÁR',e); }
   drawLive(); render(document.getElementById('date').value,false);
@@ -457,9 +460,9 @@ function drawLive(){
   for(const {v,type} of liveData){
     const t=LIVE_TYPES[type]||XTRA[0], line=DATA.rid?.[v.routeId]||'';
     const stale=now-(v.lastUpdateTime||now)>120;
-    const m=L.marker([v.location.lat,v.location.lon],{zIndexOffset:1000,icon:L.divIcon({className:'',html:`<div class="veh${stale?' stale':''}" style="--c:${t.color}">${esc(line)}</div>`,iconSize:[30,30],iconAnchor:[15,15]})});
+    const m=L.marker([v.location.lat,v.location.lon],{zIndexOffset:1000,icon:L.divIcon({className:'',html:`<div class="veh${stale?' stale':''}" style="--c:${t.color}">${v.bearing!=null?`<span class="dir" style="transform:rotate(${Math.round(v.bearing)}deg)"></span>`:''}${esc(line)}</div>`,iconSize:[30,30],iconAnchor:[15,15]})});
     const ago=Math.max(0,Math.round(now-(v.lastUpdateTime||now)));
-    m.bindPopup(`<h3>${esc(t.name)}</h3><div class="pd">${esc(line?line+'-es vonal · ':'')}${esc(v.licensePlate||'')} · ${esc(v.label||'')}</div><div class="pd">Helyzet ${ago} mp-e frissült</div><a class="go" href="${gmaps(v.location.lat.toFixed(5),v.location.lon.toFixed(5))}" target="_blank" rel="noopener">Útvonalterv ide</a>`);
+    m.bindPopup(`<h3>${esc(t.name)}</h3><div class="pd">${esc(line?line+'-es vonal · ':'')}${esc(v.licensePlate||'')} · ${esc(v.label||'')}</div>${v.headsign?`<div class="hs">→ ${esc(v.headsign)}</div>`:''}${v.stopName?`<div class="pd">${v.status==='STOPPED_AT'?'Megállóban':'Következő megálló'}: ${esc(v.stopName)}</div>`:''}<div class="pd">Helyzet ${ago} mp-e frissült</div><a class="go" href="${gmaps(v.location.lat.toFixed(5),v.location.lon.toFixed(5))}" target="_blank" rel="noopener">Útvonalterv ide</a>`);
     m._fvPlate=v.licensePlate; m.addTo(liveLayer);
   }
   document.getElementById('live').textContent=liveOn?`Élő (${liveData.length})`:'Élő';
@@ -477,20 +480,17 @@ function liveSection(){
   if(!liveOn) return '';
   let s='';
   if(liveErr==='nokey'){
-    s=`<div class="live-box"><div>Az élő helyzethez BKK FUTÁR API-kulcs kell (ingyenes: <a href="https://opendata.bkk.hu" target="_blank" rel="noopener">opendata.bkk.hu</a>). Csak ezen az eszközön tárolódik.</div>
-      <div class="row"><input id="futar-key" type="password" autocomplete="off" placeholder="API-kulcs" aria-label="BKK API-kulcs"><button id="futar-save">Mentés</button></div></div>`;
+    s=`<div class="src">Az élő adat ezen az oldalon még nincs beállítva.</div>`;
   } else if(liveErr){
     s=`<div class="src">Az élő adat most nem érhető el (${esc(liveErr)}). 30 másodperc múlva újrapróbálja.</div>`;
   } else if(liveData){
-    s=liveData.length?'<div class="live-list">'+liveData.map(({v,type})=>{const t=LIVE_TYPES[type]||XTRA[0];return `<button class="live-item" data-plate="${esc(v.licensePlate||'')}"><i style="background:${t.color}"></i>${esc(t.name)} <b>${esc(DATA.rid?.[v.routeId]||'')}</b><small>${esc(v.licensePlate||'')}</small></button>`}).join('')+'</div>'
+    s=liveData.length?'<div class="live-list">'+liveData.map(({v,type})=>{const t=LIVE_TYPES[type]||XTRA[0];return `<button class="live-item" data-plate="${esc(v.licensePlate||'')}"><i style="background:${t.color}"></i><span>${esc(t.name)} <b>${esc(DATA.rid?.[v.routeId]||'')}</b>${v.headsign?`<br><small class="hs2">→ ${esc(v.headsign)}</small>`:''}</span><small>${esc(v.licensePlate||'')}</small></button>`}).join('')+'</div>'
       :'<div class="src">Most egyetlen ünnepi jármű sincs forgalomban a FUTÁR szerint.</div>';
     s+=`<div class="src">Frissítve: ${new Date().toLocaleTimeString('hu-HU')} · 30 mp-enként frissül. A felismerés pályaszám és ünnepi viszonylat alapján történik, egy-egy jármű kimaradhat.</div>`;
   } else s='<div class="src">Betöltés…</div>';
   return s;
 }
 function wireLive(b){
-  const sv=b.querySelector('#futar-save');
-  if(sv) sv.onclick=()=>{ const k=b.querySelector('#futar-key').value.trim(); if(!k) return; try{localStorage.setItem('fv-futar-key',k)}catch(e){ CFG.futarKey=k; } liveErr=''; liveTick(); };
   b.querySelectorAll('.live-item').forEach(el=>el.onclick=()=>{ const m=liveLayer.getLayers().find(x=>x._fvPlate===el.dataset.plate); if(m){ map.setView(m.getLatLng(),Math.max(map.getZoom(),15)); m.openPopup(); } });
 }
 loadPhotos();

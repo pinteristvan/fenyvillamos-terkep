@@ -1,0 +1,8 @@
+name = "fenyvillamos-bkk"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+# Saját domain (a gyorsítótár csak saját domainen működik, workers.dev-en nem):
+routes = [{ pattern = "fenyvillamos-api.pinterphoto.com", custom_domain = true }]
+
+# A kulcs NEM ide kerül, hanem titokként:  npx wrangler secret put BKK_KEY
