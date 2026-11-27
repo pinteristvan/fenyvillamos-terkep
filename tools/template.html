@@ -130,7 +130,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
     <button class="toggle" id="toggle" aria-expanded="true">Elrejt</button>
     <div class="datebar">
       <button id="prev" aria-label="Előző nap">‹</button>
-      <input type="date" id="date" min="2026-11-27" max="2027-01-01" aria-label="Nap">
+      <input type="date" id="date" min="2026-11-27" max="2027-01-10" aria-label="Nap">
       <button id="next" aria-label="Következő nap">›</button>
       <button id="today" class="today">Ma</button>
     </div>
@@ -143,17 +143,19 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 <script>
 const DATA = /*DATA*/null;
 const FEED_END = '2027-01-01';
-const SEASON = ['2026-11-27', FEED_END];
-// Plakát: „A villamosok az alábbi vonalakon közlekedhetnek” (BKK, 2026)
+const SEASON = ['2026-11-27', '2027-01-10'];
+// BKK ünnepi járatok oldal, típusonkénti naptárak (bkk.hu/unnepijaratok, 2026. nov. 27-i állapot): nap → [[típus, vonal]]
+const BKK_DAYS = {"2026-11-27":[["kar","1"]],"2026-11-28":[["caf","42"],["comb","4-6"],["tw","51A"],["ics","49"],["kcsv","2"],["tat","59"]],"2026-11-29":[["caf","50"],["comb","4-6"],["tw","52"],["ics","47"],["kcsv","2"],["tat","59"]],"2026-11-30":[["caf","19"],["comb","4-6"],["tw","62"],["ics","49"],["kcsv","23"],["tat","1"]],"2026-12-01":[["caf","56"],["comb","4-6"],["tw","69"],["ics","47"],["kcsv","2"],["tat","14"]],"2026-12-02":[["caf","19"],["comb","4-6"],["tw","62"],["ics","47"],["kcsv","23"],["tat","1"]],"2026-12-03":[["caf","17"],["comb","4-6"],["tw","52"],["ics","49"],["kcsv","2"],["tat","14"]],"2026-12-04":[["caf","19"],["comb","4-6"],["tw","24"],["ics","49"],["kcsv","2"],["tat","1"]],"2026-12-05":[["caf","42"],["comb","4"],["tw","51A"],["ics","49"],["kcsv","2"],["tat","59"]],"2026-12-06":[["caf","50"],["comb","4"],["tw","52"],["ics","47"],["kcsv","2"],["tat","59"]],"2026-12-07":[["caf","19"],["comb","6"],["tw","62"],["ics","49"],["kcsv","23"],["tat","56/61"]],"2026-12-08":[["caf","56"],["comb","6"],["tw","69"],["ics","47"],["kcsv","2"],["tat","59"]],"2026-12-09":[["caf","19"],["comb","6"],["tw","62"],["ics","47"],["kcsv","23"],["tat","56/61"]],"2026-12-10":[["caf","17"],["comb","6"],["tw","52"],["ics","49"],["kcsv","2"],["tat","59"]],"2026-12-11":[["caf","19"],["comb","4"],["tw","24"],["ics","49"],["kcsv","2"],["tat","56/61"]],"2026-12-12":[["caf","42"],["comb","4"],["tw","51A"],["ics","49"],["kcsv","2"],["tat","59"]],"2026-12-13":[["caf","50"],["comb","4"],["tw","52"],["ics","47"],["kcsv","2"],["tat","41"]],"2026-12-14":[["caf","19"],["comb","6"],["tw","62"],["ics","49"],["kcsv","23"],["tat","1"]],"2026-12-15":[["caf","56"],["comb","6"],["tw","69"],["ics","47"],["kcsv","2"],["tat","14"]],"2026-12-16":[["caf","19"],["comb","6"],["tw","62"],["ics","47"],["kcsv","23"],["tat","1"]],"2026-12-17":[["caf","17"],["comb","6"],["tw","52"],["ics","49"],["kcsv","2"],["tat","14"]],"2026-12-18":[["caf","19"],["comb","4"],["tw","24"],["ics","49"],["kcsv","2"],["tat","1"]],"2026-12-19":[["caf","42"],["comb","4"],["tw","51A"],["ics","49"],["kcsv","2"],["tat","59"],["sgp","60"]],"2026-12-20":[["caf","50"],["comb","4"],["tw","52"],["ics","47"],["kcsv","2"],["tat","41"],["sgp","60"]],"2026-12-21":[["caf","19"],["comb","6"],["tw","62"],["ics","49"],["kcsv","23"],["tat","56/61"],["sgp","60"]],"2026-12-22":[["caf","56"],["comb","6"],["tw","69"],["ics","47"],["kcsv","2"],["tat","59"],["sgp","60"]],"2026-12-23":[["caf","19"],["comb","6"],["tw","62"],["ics","47"],["kcsv","23"],["tat","56/61"],["sgp","60"]],"2026-12-24":[["caf","17"],["comb","4"],["ics","49"],["kcsv","2"]],"2026-12-25":[["caf","19"],["comb","4"],["tw","24"],["ics","49"],["kcsv","2"],["tat","41"],["sgp","60"]],"2026-12-26":[["caf","42"],["comb","4"],["tw","51A"],["ics","49"],["kcsv","2"],["tat","59"],["sgp","60"]],"2026-12-27":[["caf","50"],["comb","4"],["tw","52"],["ics","47"],["kcsv","2"],["tat","41"],["sgp","60"]],"2026-12-28":[["caf","19"],["comb","6"],["tw","62"],["ics","49"],["kcsv","23"],["tat","12"],["sgp","60"]],"2026-12-29":[["caf","56"],["comb","6"],["tw","69"],["ics","47"],["kcsv","2"],["tat","12"],["sgp","60"]],"2026-12-30":[["caf","19"],["comb","6"],["tw","62"],["ics","47"],["kcsv","23"],["tat","12"],["sgp","60"]],"2026-12-31":[["caf","17"],["comb","4"],["tw","52"],["ics","49"],["kcsv","2"],["tat","12"],["sgp","60"]],"2027-01-01":[["caf","19"],["comb","4"],["tw","24"],["ics","49"],["kcsv","2"],["tat","14"],["sgp","60"]],"2027-01-02":[["caf","42"],["comb","4"],["tw","51A"],["ics","49"],["kcsv","2"],["tat","59"],["uv","62A-69"],["sgp","60"]],"2027-01-03":[["caf","50"],["comb","4"],["tw","52"],["ics","47"],["kcsv","2"],["tat","41"],["uv","18"],["sgp","60"]],"2027-01-04":[["caf","19"],["comb","6"],["tw","62"],["ics","49"],["kcsv","23"],["tat","1"],["uv","2"],["sgp","60"]],"2027-01-05":[["caf","56"],["comb","6"],["tw","69"],["ics","47"],["kcsv","2"],["tat","14"],["uv","49"],["sgp","60"]],"2027-01-06":[["caf","19"],["comb","6"],["tw","62"],["ics","47"],["kcsv","23"],["tat","1"],["uv","2"],["sgp","60"]],"2027-01-07":[["caf","17"],["comb","6"],["tw","52"],["ics","49"],["kcsv","2"],["tat","14"],["uv","19"],["sgp","60"]],"2027-01-08":[["caf","19"],["comb","4"],["tw","24"],["ics","49"],["kcsv","2"],["tat","1"],["uv","47"],["sgp","60"]],"2027-01-09":[["caf","42"],["comb","4"],["tw","51A"],["ics","49"],["kcsv","2"],["tat","59"],["uv","12"],["sgp","60"]],"2027-01-10":[["caf","50"],["comb","4"],["tw","52"],["ics","47"],["kcsv","2"],["tat","41"],["uv","14-41"],["sgp","60"]]};
 const TYPES = [
-  {id:'uv',  name:'Ganz UV',             color:'#ffc93c', lines:['1','2','12','14','19','42','47','49','50','56A','14-41','18','42-50','62A-69'], except:['12-24','12-31']},
-  {id:'caf', name:'CAF5',                color:'#36c5ff', lines:['1','17','19','42','50','56'], except:[]},
-  {id:'kcsv',name:'KCSV-7',              color:'#ff4d6d', lines:['1','2','23'], except:[]},
-  {id:'ics', name:'Ganz csuklós (ICS)',  color:'#4ee07a', lines:['1','47','49'], except:[]},
-  {id:'comb',name:'Combino',             color:'#ff6ef0', lines:['1','4-6','4','6'], except:[]},
-  {id:'tw',  name:'TW 6000 („hannoveri”)',color:'#ff9b3d', lines:['1','24','51A','52','62','62A','69'], except:['12-24']},
-  {id:'tat', name:'Tatra',               color:'#b18cff', lines:['1','12','14','41','56','59','61'], except:['12-24']},
-  {id:'sgp', name:'Fogaskerekű (SGP)',   color:'#2ee6c8', lines:['60'], except:['12-24'], from:'2026-12-19'},
+  {id:'uv',  name:'Ganz UV',             color:'#ffc93c'},
+  {id:'caf', name:'CAF5',                color:'#36c5ff'},
+  {id:'kcsv',name:'KCSV-7',              color:'#ff4d6d'},
+  {id:'ics', name:'Ganz csuklós (ICS)',  color:'#4ee07a'},
+  {id:'comb',name:'Combino',             color:'#ff6ef0'},
+  {id:'tw',  name:'TW 6000 („hannoveri”)',color:'#ff9b3d'},
+  {id:'tat', name:'Tatra',               color:'#b18cff'},
+  {id:'sgp', name:'Fogaskerekű (SGP)',   color:'#2ee6c8'},
+  {id:'kar', name:'Fényflotta-karaván (minden típus együtt)', color:'#ffc93c', stripes:['#ffc93c','#36c5ff','#ff4d6d','#4ee07a','#ff6ef0','#ff9b3d','#b18cff']},
 ];
 const XTRA = [
   {id:'busz', name:'Mikulásbusz / ünnepi busz', color:'#2563eb', gtfs:'3'},
@@ -210,28 +212,11 @@ function festByName(n){ return Object.values(DATA.fest).find(f=>f.name===n+'❆'
 function geoFor(key){
   if(DATA.lines[key]) return DATA.lines[key].geo;
   const f=festByName(key); if(f) return f.geo;
+  if(key.includes('/')) return key.split('/').flatMap(geoFor);
   if(key.includes('-')) return key.split('-').flatMap(k=>DATA.lines[k]?DATA.lines[k].geo:[]);
   return [];
 }
-function descFor(key){ return DATA.lines[key]?.desc || festByName(key)?.desc || ''; }
-
-// Polyline drawn a fixed number of pixels to the side, so several tram types on one line sit side by side.
-const OffsetLine = L.Polyline.extend({
-  initialize(latlngs,opts){ this._orig=latlngs.map(p=>L.latLng(p)); L.Polyline.prototype.initialize.call(this,this._orig,opts); },
-  onAdd(m){ L.Polyline.prototype.onAdd.call(this,m); this._re=()=>this._apply(); m.on('zoomend',this._re); this._apply(); },
-  onRemove(m){ m.off('zoomend',this._re); L.Polyline.prototype.onRemove.call(this,m); },
-  _apply(){
-    const off=this.options.px||0, m=this._map; if(!m) return;
-    if(!off){ this.setLatLngs(this._orig); return; }
-    const z=m.getZoom(), P=this._orig.map(ll=>m.project(ll,z)), n=P.length, out=[];
-    for(let i=0;i<n;i++){
-      const a=P[Math.max(0,i-1)], b=P[Math.min(n-1,i+1)];
-      let dx=b.x-a.x, dy=b.y-a.y; const l=Math.hypot(dx,dy)||1; dx/=l; dy/=l;
-      out.push(m.unproject(L.point(P[i].x-dy*off,P[i].y+dx*off),z));
-    }
-    this.setLatLngs(out);
-  }
-});
+function descFor(key){ return DATA.lines[key]?.desc || festByName(key)?.desc || (key.includes('/')?key.split('/').map(k=>DATA.lines[k]?.desc||k).join(' vagy '):''); }
 
 const layer = L.layerGroup().addTo(map);
 const panel=document.getElementById('panel');
@@ -239,58 +224,71 @@ let state = null;
 let openSec = {}; try{ openSec=JSON.parse(localStorage.getItem('fv-sec')||'{}')||{}; }catch(e){}
 
 function plan(day){
-  // Everything comes from BKK's GTFS: festive (❆) routes per day, typed as UV tram / bus / trolley.
-  const res={entries:[],uv:null,uvNote:'',event:null,inSeason: day>=SEASON[0] && day<=SEASON[1]};
+  // Schedule: festive GTFS routes (UV tram, buses, trolleys, with departures) + BKK per-type calendars for the other trams.
+  // Today, with the live layer on, any line a decorated vehicle is running on right now is lit up too.
+  const res={entries:[],uvNote:'',event:null,inSeason: day>=SEASON[0] && day<=SEASON[1]};
   if(!res.inSeason) return res;
-  const dk=day.replace(/-/g,'');
+  const dk=day.replace(/-/g,''), T=id=>TYPES.find(t=>t.id===id);
+  let gtfsUv=false;
   for(const f of Object.values(DATA.fest)){
     if(!f.days[dk]) continue;
-    const type = f.type==='0' ? TYPES.find(t=>t.id==='uv') : XTRA.find(x=>x.gtfs===f.type);
+    const type = f.type==='0' ? T('uv') : XTRA.find(x=>x.gtfs===f.type);
     if(!type) continue;
-    res.entries.push({type,key:f.name,sure:true,fest:f});
-    if(f.type==='0') res.uv={f,key:f.name,day:f.days[dk]};
+    if(f.type==='0') gtfsUv=true;
+    res.entries.push({type,key:f.name.replace('❆',''),src:'sched',fest:f});
+  }
+  for(const [tid,line] of (BKK_DAYS[day]||[])){
+    if(tid==='uv' && gtfsUv) continue;
+    res.entries.push({type:T(tid),key:line,src:'sched',fest:tid==='uv'?festByName(line):null});
+  }
+  if(day===todayStr() && liveOn && liveData){
+    const covered=new Set(res.entries.flatMap(e=>[e.key,...e.key.split(/[-\/]/)]));
+    for(const {v,type} of liveData){
+      const line=DATA.rid?.[v.routeId]; if(!line || covered.has(line)) continue;
+      const t=TYPES.find(x=>x.id===type)||XTRA.find(x=>x.id===type); if(!t) continue;
+      covered.add(line); res.entries.push({type:t,key:line,src:'live',fest:festByName(line)||null});
+    }
   }
   if(!res.entries.length) res.uvNote='A BKK menetrendje szerint ezen a napon nincs ünnepi járat. Az Élő gombbal megnézheted, jár-e most díszített jármű.';
   return res;
 }
 
-function popupHtml(e,latlng,types){
-  const desc=e.fest?e.fest.desc:descFor(e.key);
-  const rows=types.map(x=>`<div class="prow"><i style="background:${x.type.color}"></i>${esc(x.type.name)}${x.sure?' · <b>menetrend szerint</b>':' · közlekedhet'}</div>`).join('');
-  return `<h3>${esc(e.fest?e.fest.name:e.key)}</h3><div class="pd">${esc(desc)}</div>${rows}
+function popupHtml(key,latlng,list){
+  const e=list[0], desc=e.fest?e.fest.desc:descFor(key);
+  const rows=list.map(x=>`<div class="prow"><i style="background:${x.type.color}"></i>${esc(x.type.name)} · <b>${x.src==='live'?'élő adat szerint most itt jár':'menetrend szerint'}</b></div>`).join('');
+  return `<h3>${esc(key.replace('/',' vagy '))}</h3><div class="pd">${esc(desc)}</div>${rows}
     <a class="go" href="${gmaps(latlng.lat.toFixed(5),latlng.lng.toFixed(5))}" target="_blank" rel="noopener">Útvonalterv ide</a>`;
 }
 
 function draw(){
+  // One line per route and day, in the colour of the vehicle type running on it.
+  // If BKK lists two types on the same line that day (or for the caravan), the line is striped with their colours.
   layer.clearLayers();
   const byKey={};
   for(const e of state.entries){ if(hidden.has(e.type.id)) continue; (byKey[e.key+(XTRA.includes(e.type)?'#'+e.type.id:'')] ||= []).push(e); }
-  const order=[...TYPES,...XTRA].map(t=>t.id);
-  const sureLayers=[];
-  for(const [k,list] of Object.entries(byKey)){
-    list.sort((a,b)=>order.indexOf(a.type.id)-order.indexOf(b.type.id));
-    const n=list.length, w=list.some(x=>x.sure)&&n===1?6:4;
-    list.forEach((e,i)=>{
-      const geo=e.fest?e.fest.geo:geoFor(e.key);
-      const px=(i-(n-1)/2)*(w+1);
-      for(const g of geo){
-        if(e.sure){ // glow underlay
-          const glow=new OffsetLine(g,{px,color:e.type.color,weight:w+10,opacity:.22,interactive:false}); layer.addLayer(glow); }
-        const pl=new OffsetLine(g,{px,color:e.type.color,weight:w,opacity:e.sure?1:.9,dashArray:e.sure?null:'8 6',lineCap:'round'});
-        pl.on('click',ev=>L.popup().setLatLng(ev.latlng).setContent(popupHtml(e,ev.latlng,list)).openOn(map));
-        layer.addLayer(pl);
-        if(e.sure) sureLayers.push(pl);
+  const all=[];
+  for(const list of Object.values(byKey)){
+    const e=list[0], key=e.key, geo=e.fest?e.fest.geo:geoFor(key);
+    const cols=[...new Set(list.flatMap(x=>x.type.stripes||[x.type.color]))];
+    const live=list.every(x=>x.src==='live'), w=6, dash=14;
+    for(const g of geo){
+      layer.addLayer(L.polyline(g,{color:cols[0],weight:w+10,opacity:.22,interactive:false}));
+      const pl=L.polyline(g,{color:cols[0],weight:w,opacity:1,lineCap:'butt',dashArray:live?'10 6':null});
+      pl.on('click',ev=>L.popup().setLatLng(ev.latlng).setContent(popupHtml(key,ev.latlng,list)).openOn(map));
+      layer.addLayer(pl); all.push(pl);
+      cols.slice(1).forEach((c,i)=>layer.addLayer(L.polyline(g,{color:c,weight:w,opacity:1,lineCap:'butt',interactive:false,
+        dashArray:`${dash} ${dash*(cols.length-1)}`,dashOffset:String(-dash*(i+1))})));
+    }
+    const f=list.find(x=>x.fest)?.fest;
+    if(f){
+      for(const [name,ll] of Object.entries(f.stops)){
+        L.circleMarker(ll,{radius:4,color:'#1a1300',weight:1.5,fillColor:cols[0],fillOpacity:1})
+          .bindPopup(`<h3>${esc(name)}</h3><div class="pd">${esc(f.name)} megálló</div><a class="go" href="${gmaps(ll[0],ll[1])}" target="_blank" rel="noopener">Útvonalterv ide</a>`)
+          .addTo(layer);
       }
-      if(e.fest && e.sure){
-        for(const [name,ll] of Object.entries(e.fest.stops)){
-          L.circleMarker(ll,{radius:4,color:'#1a1300',weight:1.5,fillColor:e.type.color,fillOpacity:1})
-            .bindPopup(`<h3>${esc(name)}</h3><div class="pd">${esc(e.fest.name)} megálló</div><a class="go" href="${gmaps(ll[0],ll[1])}" target="_blank" rel="noopener">Útvonalterv ide</a>`)
-            .addTo(layer);
-        }
-      }
-    });
+    }
   }
-  return sureLayers;
+  return all;
 }
 
 function render(day, fit){
@@ -299,7 +297,7 @@ function render(day, fit){
   document.getElementById('daylabel').textContent=label(day)+(day===todayStr()?' · ma':'');
   const b=document.getElementById('body'); let h='';
   if(!state.inSeason){
-    h+=`<div class="event">A BKK menetrendi adata 2026. november 27. és 2027. január 1. között érhető el. Válassz napot ebből az időszakból.</div>`;
+    h+=`<div class="event">A BKK menetrendi adata 2026. november 27. és 2027. január 10. között érhető el. Válassz napot ebből az időszakból.</div>`;
   }
   if(state.event) h+=`<div class="event">${state.event}</div>`;
   const dk=day.replace(/-/g,'');
@@ -309,25 +307,26 @@ function render(day, fit){
   };
   const typeBtn=(t,es,status,off)=>`<button class="type" data-id="${t.id}" aria-pressed="${!hidden.has(t.id)&&!off}" ${off?'disabled':''} style="--c:${t.color}">
         <span class="sw"></span><span><span class="nm">${esc(t.name)}</span>
-        <span class="ln">${es.map(e=>`<span class="chip${e.sure?' sure':''}">${esc(e.fest?e.fest.name:e.key)}</span>`).join('')}</span>
+        <span class="ln">${es.map(e=>`<span class="chip sure">${esc(e.key.replace('/',' vagy '))}</span>`).join('')}</span>
         ${status?`<span class="st">${status}</span>`:''}</span></button>`;
   if(typeof liveSection==='function' && liveOn) h+=sec('live','Élő helyzet',liveData?liveData.length:null,liveSection(),true);
   if(state.inSeason){
     // 1) Today's scheduled festive runs (UV tram, buses, trolleys) with departures folded away
-    const sched=state.entries.filter(e=>e.sure && e.fest);
+    const sched=state.entries;
     if(sched.length){
       let s='';
       for(const e of sched){
-        const f=e.fest, dd=f.days[dk]||{};
+        const f=e.fest, dd=f?.days?.[dk]||{};
         let times='';
         for(const [dir,ts] of Object.entries(dd)) times+=`<div class="dir"><b>${esc(dir)}</b><span class="times">${ts.join(' · ')}</span></div>`;
-        s+=`<div class="run" style="--c:${e.type.color}">${typeBtn(e.type,[e],esc(f.desc),false)}
-          <details class="times-d"><summary>Indulások</summary>${times}</details></div>`;
+        const st=(e.src==='live'?'Élő adat szerint most itt jár · ':'')+esc(f?f.desc:descFor(e.key));
+        s+=`<div class="run" style="--c:${e.type.color}">${typeBtn(e.type,[e],st,false)}
+          ${times?`<details class="times-d"><summary>Indulások</summary>${times}</details>`:''}</div>`;
       }
-      h+=sec('sched',day===todayStr()?'Menetrend szerint ma':'Menetrend szerint',sched.length,s,true);
+      h+=sec('sched',day===todayStr()?'Ma közlekedik':'Ezen a napon közlekedik',sched.length,s,true);
     } else if(state.uvNote) h+=`<div class="src">${state.uvNote}</div>`;
     h+=sec('legend','Forrás',null,`<div class="legend"><div>Kattints egy vonalra vagy megállóra az útvonaltervhez.</div></div>
-      <div class="src">Menetrend: BKK nyilvános GTFS-adat (${DATA.feed}, 2027. jan. 1-ig). Élő helyzet: BKK FUTÁR (30 mp-enként). Részletek: <a href="https://bkk.hu/unnepijaratok" target="_blank" rel="noopener">bkk.hu/unnepijaratok</a></div>`,false);
+      <div class="src">Menetrend: BKK ünnepi járatok oldal típusonkénti naptárai, az UV villamos, buszok és trolik indulásai a BKK GTFS-adatából (${DATA.feed}). Élő helyzet: BKK FUTÁR (30 mp-enként); ha élőben díszített jármű jár egy vonalon, az is kiemelve (szaggatottan) megjelenik. A Tatra 56-os és 61-es vonala a BKK naptárán azonos színű, ezért ezeken a napokon „56 vagy 61”. Részletek: <a href="https://bkk.hu/unnepijaratok" target="_blank" rel="noopener">bkk.hu/unnepijaratok</a></div>`,false);
   }
   b.innerHTML=h;
   if(typeof wireLive==='function') wireLive(b);
