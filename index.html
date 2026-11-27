@@ -42,6 +42,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .type .nm{font-weight:600}
 .type .ln{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .chip{font:600 11.5px var(--body);padding:1px 7px;border-radius:5px;background:#ffd800;color:#111;font-variant-numeric:tabular-nums}
+.live-now{margin-top:8px;width:100%;padding:8px 10px;border-radius:10px;border:1px solid var(--gold);background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer}
 .chip.sure{box-shadow:0 0 0 2px var(--gold),0 0 10px var(--gold)}
 .type .st{font-size:12px;color:var(--muted);margin-top:3px}
 .uv{border:1px solid #6b5313;border-radius:10px;padding:10px 12px;background:#231d10}
@@ -427,9 +428,15 @@ async function liveTick(){
     const r=await fetch(url); const d=await r.json();
     if(!r.ok || d.code && d.code!==200) throw new Error(d.text||r.status);
     const now=Date.now()/1000;
+    if(d.closed) d.list=[];
     const raw = d.list ? d.list.map(x=>({licensePlate:x.p,label:x.l,routeId:x.r,tripId:x.trip,location:{lat:x.lat,lon:x.lon},bearing:x.b,lastUpdateTime:x.u,headsign:x.h,stopName:x.s,status:x.st})) : (d.data?.list||[]);
     liveData=raw.map(v=>({v,type:classify(v)})).filter(x=>x.type && x.v.location && now-(x.v.lastUpdateTime||now)<600);
     liveErr='';
+    const w=liveWindow(todayStr());
+    if(Date.now()>=liveForceUntil && w && bpNow()>=w[1]-LIVE_POST){
+      liveEmpty = liveData.length ? 0 : liveEmpty+1;
+      if(liveEmpty>=2){ liveDoneDay=todayStr(); setTimeout(liveSchedule,0); }
+    }
   }catch(e){ liveErr=String(e.message||e); console.warn('FUTÁR',e); }
   drawLive(); render(document.getElementById('date').value,false);
 }
@@ -446,18 +453,55 @@ function drawLive(){
   }
   document.getElementById('live').textContent=liveOn?`Élő (${liveData.length})`:'Élő';
 }
+// Live polling only runs in the day's active window: from 30 min before the first scheduled festive departure
+// to 90 min after the last one (trams without GTFS times: 15:30–23:00). After the last departure it stops early
+// once two polls in a row find no decorated vehicle. "Frissítés most" polls for 15 minutes outside the window.
+const LIVE_PRE=30, LIVE_POST=90, TRAM_WIN=['15:30','23:00'];
+var liveTimerOn=false, liveDoneDay='', liveEmpty=0, liveForceUntil=0;
+const hm=t=>{ const [h,m]=t.split(':').map(Number); return h*60+m; };
+const fmtHm=m=>`${Math.floor(m/60)%24}:${String(m%60).padStart(2,'0')}`;
+function bpNow(){ const t=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Budapest',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()); return hm(t); }
+function liveWindow(day){
+  const dk=day.replace(/-/g,''); let a=1e9, b=-1;
+  for(const f of Object.values(DATA.fest)){ const dd=f.days[dk]; if(!dd) continue;
+    for(const ts of Object.values(dd)) for(const t of ts){ const m=hm(t); if(m<a) a=m; if(m>b) b=m; } }
+  if(b>=0){ a-=LIVE_PRE; b+=LIVE_POST; }
+  if((BKK_DAYS[day]||[]).length){ a=Math.min(a,hm(TRAM_WIN[0])); b=Math.max(b,hm(TRAM_WIN[1])); }
+  return b<0?null:[a,b];
+}
+function liveShouldRun(){
+  if(!liveOn) return false;
+  if(Date.now()<liveForceUntil) return true;
+  const day=todayStr(), w=liveWindow(day), n=bpNow();
+  return !!w && liveDoneDay!==day && n>=w[0] && n<w[1];
+}
+function liveSchedule(){
+  const run=liveShouldRun();
+  if(run && !liveTimerOn){ liveTimerOn=true; liveEmpty=0; liveTick(); liveTimer=setInterval(()=>{ if(!document.hidden) liveTick(); },30000); }
+  else if(!run && liveTimerOn){ liveTimerOn=false; clearInterval(liveTimer); liveData=null; liveLayer.clearLayers();
+    if(liveOn) document.getElementById('live').textContent='Élő'; render(document.getElementById('date').value,false); }
+}
+setInterval(liveSchedule,60000);
 function setLive(on){
   liveOn=on; document.getElementById('live').setAttribute('aria-pressed',on);
   try{localStorage.setItem('fv-live',on?'on':'off')}catch(e){}
-  clearInterval(liveTimer);
-  if(on){ liveLayer.addTo(map); liveTick(); liveTimer=setInterval(()=>{ if(!document.hidden) liveTick(); },30000); }
-  else { liveLayer.remove(); document.getElementById('live').textContent='Élő'; render(document.getElementById('date').value,false); }
+  if(on) liveLayer.addTo(map); else { liveLayer.remove(); document.getElementById('live').textContent='Élő'; }
+  liveSchedule(); render(document.getElementById('date').value,false);
 }
-document.addEventListener('visibilitychange',()=>{ if(liveOn && !document.hidden) liveTick(); });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ liveSchedule(); if(liveTimerOn) liveTick(); } });
 document.getElementById('live').onclick=()=>setLive(!liveOn);
 function liveSection(){
   if(!liveOn) return '';
   let s='';
+  if(!liveTimerOn){
+    const day=todayStr(), w=liveWindow(day), n=bpNow();
+    let nx=null; for(let i=1;i<=14 && !nx;i++){ const d=addDays(day,i), ww=liveWindow(d); if(ww) nx=[d,ww[0]]; }
+    const next=nx?(nx[0]===addDays(day,1)?'holnap ':label(nx[0]).replace(/^\d+\. /,'')+' ')+fmtHm(nx[1])+'-kor':'';
+    if(w && n<w[0] && liveDoneDay!==day) s=`<div class="src">Az élő figyelés ma ${fmtHm(w[0])}-kor indul, fél órával az első menetrendi indulás előtt.</div>`;
+    else if(w) s=`<div class="src">Mára véget ért az élő figyelés${liveDoneDay===day?' (az utolsó menetrendi járat után már nem látszott díszített jármű)':''}.${next?` Legközelebb ${next} indul.`:''}</div>`;
+    else s=`<div class="src">Ma nincs menetrend szerinti ünnepi járat, ezért az élő figyelés nem fut.${next?` Legközelebb ${next} indul.`:''}</div>`;
+    return s+`<button class="live-now" id="liveNow">Frissítés most (15 percig figyel)</button>`;
+  }
   if(liveErr==='nokey'){
     s=`<div class="src">Az élő adat ezen az oldalon még nincs beállítva.</div>`;
   } else if(liveErr){
@@ -465,11 +509,12 @@ function liveSection(){
   } else if(liveData){
     s=liveData.length?'<div class="live-list">'+liveData.map(({v,type})=>{const t=LIVE_TYPES[type]||XTRA[0];return `<button class="live-item" data-plate="${esc(v.licensePlate||'')}"><i style="background:${t.color}"></i><span>${esc(t.name)} <b>${esc(DATA.rid?.[v.routeId]||'')}</b>${v.headsign?`<br><small class="hs2">→ ${esc(v.headsign)}</small>`:''}</span><small>${esc(v.licensePlate||'')}</small></button>`}).join('')+'</div>'
       :'<div class="src">Most egyetlen ünnepi jármű sincs forgalomban a FUTÁR szerint.</div>';
-    s+=`<div class="src">Frissítve: ${new Date().toLocaleTimeString('hu-HU')} · 30 mp-enként frissül. A felismerés pályaszám és ünnepi viszonylat alapján történik, egy-egy jármű kimaradhat.</div>`;
+    s+=`<div class="src">Frissítve: ${new Date().toLocaleTimeString('hu-HU')} · 30 mp-enként frissül, csak a menetrendi időszakban. A felismerés pályaszám és ünnepi viszonylat alapján történik, egy-egy jármű kimaradhat.</div>`;
   } else s='<div class="src">Betöltés…</div>';
   return s;
 }
 function wireLive(b){
+  const ln=b.querySelector('#liveNow'); if(ln) ln.onclick=()=>{ liveForceUntil=Date.now()+15*60000; liveSchedule(); };
   b.querySelectorAll('.live-item').forEach(el=>el.onclick=()=>{ const m=liveLayer.getLayers().find(x=>x._fvPlate===el.dataset.plate); if(m){ map.setView(m.getLatLng(),Math.max(map.getZoom(),15)); m.openPopup(); } });
 }
 loadPhotos();

@@ -9,6 +9,7 @@ const ALLOWED_ORIGINS = [
 const UPSTREAM = 'https://go.bkk.hu/api/query/v1/ws/otp/api/where/vehicles-for-location.json'
   + '?lat=47.4979&lon=19.0802&radius=20000&includeReferences=true&key=';
 const CACHE_SECONDS = 20;
+const QUIET_UNTIL_HOUR = 9;   // 0:00–9:00 Budapest time: empty answer, no upstream call
 
 export default {
   async fetch(request, env, ctx) {
@@ -32,6 +33,12 @@ export default {
     }
     if (!env.BKK_KEY) {
       return json({ code: 500, text: 'BKK_KEY secret is not set' }, 500, cors);
+    }
+
+    // Night stop: no festive vehicle runs between midnight and 9:00 (Budapest), so BKK isn't asked at all then.
+    const bpHour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Budapest', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
+    if (bpHour < QUIET_UNTIL_HOUR) {
+      return json({ t: Date.now(), list: [], closed: true }, 200, cors);
     }
 
     // Shared cache: however many people watch the map, BKK gets at most one request per 20 s per data centre.
