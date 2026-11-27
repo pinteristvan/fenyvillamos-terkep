@@ -49,6 +49,22 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .uv .dir{margin-top:6px;font-size:12.5px}
 .uv .dir b{display:block;font-weight:600}
 .uv .times{font-variant-numeric:tabular-nums;color:#ffe7a6}
+.sec{border:1px solid var(--line);border-radius:10px;background:var(--night-2)}
+.sec>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;font:800 14px var(--display)}
+.sec>summary::-webkit-details-marker{display:none}
+.sec>summary::after{content:"▾";color:var(--muted);transition:transform .15s}
+.sec:not([open])>summary::after{transform:rotate(-90deg)}
+.sec>summary span:first-child{flex:1}
+.cnt{font:600 12px var(--body);color:var(--muted);background:var(--night);border-radius:20px;padding:1px 8px}
+.sec-b{padding:0 8px 8px;display:grid;gap:6px}
+.sec .type{background:var(--night)}
+.run{display:grid;gap:0;border-radius:10px;background:var(--night)}
+.run .type{border-bottom-left-radius:0;border-bottom-right-radius:0;border-bottom:0}
+.times-d{border:1px solid var(--line);border-top:0;border-radius:0 0 10px 10px;padding:4px 10px 6px 36px;font-size:12.5px}
+.times-d>summary{cursor:pointer;color:var(--muted);font-size:12px}
+.times-d .dir{margin-top:4px}
+.times-d .dir b{display:block;font-weight:600}
+.times-d .times{font-variant-numeric:tabular-nums;color:#ffe7a6}
 .legend{font-size:12px;color:var(--muted);display:grid;gap:4px}
 .legend i{display:inline-block;width:26px;height:0;border-top:4px solid var(--gold);vertical-align:middle;margin-right:6px}
 .legend i.may{border-top:3px dashed var(--muted)}
@@ -202,6 +218,7 @@ const OffsetLine = L.Polyline.extend({
 const layer = L.layerGroup().addTo(map);
 const panel=document.getElementById('panel');
 let state = null;
+let openSec = {}; try{ openSec=JSON.parse(localStorage.getItem('fv-sec')||'{}')||{}; }catch(e){}
 
 function plan(day){
   // returns {event, entries:[{type, key, sure}], uv:{route,days}|null, uvNote}
@@ -281,36 +298,46 @@ function render(day, fit){
     h+=`<div class="event">A fényvillamosok 2026. november 27. és 2027. január 10. között járnak. Válassz napot ebből az időszakból.</div>`;
   }
   if(state.event) h+=`<div class="event">${state.event}</div>`;
-  if(state.uv){
-    const f=state.uv.f;
-    h+=`<div class="uv"><h2>UV fényvillamos: ${esc(f.name)}</h2><div class="pd">${esc(f.desc)}</div>`;
-    for(const [dir,times] of Object.entries(state.uv.day)) h+=`<div class="dir"><b>${esc(dir)}</b><span class="times">${times.join(' · ')}</span></div>`;
-    h+=`</div>`;
-  } else if(state.uvNote && state.inSeason) h+=`<div class="src">${state.uvNote}</div>`;
-  for(const e of state.entries.filter(e=>XTRA.includes(e.type) && !hidden.has(e.type.id))){
-    const f=e.fest, dd=f.days[document.getElementById('date').value.replace(/-/g,'')]||{};
-    h+=`<div class="uv" style="--c:${e.type.color}"><h2 style="color:var(--ink)"><span class="sw" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${e.type.color};margin-right:6px"></span>${esc(e.type.name)}: ${esc(f.name)}</h2><div class="pd">${esc(f.desc)}</div>`;
-    for(const [dir,times] of Object.entries(dd)) h+=`<div class="dir"><b>${esc(dir)}</b><span class="times">${times.join(' · ')}</span></div>`;
-    h+=`</div>`;
-  }
-  if(state.inSeason){
-    h+='<div class="types">';
-    const groups=[...TYPES,...XTRA].map(t=>({t,es:state.entries.filter(e=>e.type===t)}));
-    for(const {t,es} of groups){
-      if(XTRA.includes(t) && !es.length) continue;
-      const off=!es.length;
-      const status = off ? (t.from && state.inSeason && parse(document.getElementById('date').value)<parse(t.from) ? 'December 19-től jár' : 'Ezen a napon nem jár')
-                         : es.some(e=>e.sure) ? (state.event&&!XTRA.includes(t)?'A karavánban':'Menetrend szerint') : 'Ezeken a vonalakon tűnhet fel';
-      h+=`<button class="type" data-id="${t.id}" aria-pressed="${!hidden.has(t.id)&&!off}" ${off?'disabled':''} style="--c:${t.color}">
+  const dk=day.replace(/-/g,'');
+  const sec=(id,title,count,inner,defOpen)=>{
+    const open = openSec[id] ?? defOpen;
+    return `<details class="sec" data-sec="${id}" ${open?'open':''}><summary><span>${title}</span>${count!=null?`<span class="cnt">${count}</span>`:''}</summary><div class="sec-b">${inner}</div></details>`;
+  };
+  const typeBtn=(t,es,status,off)=>`<button class="type" data-id="${t.id}" aria-pressed="${!hidden.has(t.id)&&!off}" ${off?'disabled':''} style="--c:${t.color}">
         <span class="sw"></span><span><span class="nm">${esc(t.name)}</span>
         <span class="ln">${es.map(e=>`<span class="chip${e.sure?' sure':''}">${esc(e.fest?e.fest.name:e.key)}</span>`).join('')}</span>
-        <span class="st">${status}</span></span></button>`;
+        ${status?`<span class="st">${status}</span>`:''}</span></button>`;
+  if(state.inSeason){
+    // 1) Today's scheduled festive runs (UV tram, buses, trolleys) with departures folded away
+    const sched=state.entries.filter(e=>e.sure && e.fest);
+    if(sched.length){
+      let s='';
+      for(const e of sched){
+        const f=e.fest, dd=f.days[dk]||{};
+        let times='';
+        for(const [dir,ts] of Object.entries(dd)) times+=`<div class="dir"><b>${esc(dir)}</b><span class="times">${ts.join(' · ')}</span></div>`;
+        s+=`<div class="run" style="--c:${e.type.color}">${typeBtn(e.type,[e],esc(f.desc),false)}
+          <details class="times-d"><summary>Indulások</summary>${times}</details></div>`;
+      }
+      h+=sec('sched','Menetrend szerint ma',sched.length,s,true);
+    } else if(state.uvNote) h+=`<div class="src">${state.uvNote}</div>`;
+    // 2) Tram types: caravan today, otherwise the lines each type may run on
+    const trams=TYPES.map(t=>({t,es:state.entries.filter(e=>e.type===t && !(e.fest))}));
+    let s='', n=0;
+    for(const {t,es} of trams){
+      if(t.id==='uv' && state.uv) continue;
+      const off=!es.length; if(!off) n++;
+      const status = off ? (t.from && day<t.from ? 'December 19-től jár' : 'Ezen a napon nem jár')
+                         : state.event ? 'A karavánban' : '';
+      s+=typeBtn(t,es,status,off);
     }
-    h+='</div>';
-    h+=`<div class="legend"><div><i></i>menetrend szerint közlekedik</div><div><i class="may"></i>ezen a vonalon tűnhet fel (a BKK nem adja meg előre, melyik nap)</div><div>Kattints egy vonalra vagy megállóra az útvonaltervhez.</div></div>`;
+    h+=sec('trams', state.event?'Karaván az 1-esen':'Fényvillamosok: lehetséges vonalak', n, `<div class="types">${s}</div>`, !!state.event);
+    h+=sec('legend','Jelmagyarázat és forrás',null,`<div class="legend"><div><i></i>menetrend szerint közlekedik</div><div><i class="may"></i>ezen a vonalon tűnhet fel (a BKK nem adja meg előre, melyik nap)</div><div>Kattints egy vonalra vagy megállóra az útvonaltervhez.</div></div>
+      <div class="src">Forrás: BKK „Fényvillamosok közlekedése” plakát (2026) és a BKK nyilvános GTFS-menetrendje (${DATA.feed}, 2027. jan. 1-ig). Az UV, a Mikulásbusz, az ünnepi buszok és a fénytroli útvonala és indulásai ebből jönnek; a többi villamostípusnál a BKK csak a lehetséges vonalakat adja meg. Részletek: <a href="https://bkk.hu/unnepijaratok" target="_blank" rel="noopener">bkk.hu/unnepijaratok</a></div>`,false);
   }
-  h+=`<div class="src">Forrás: BKK „Fényvillamosok közlekedése” plakát (2026) és a BKK nyilvános GTFS-menetrendje (${DATA.feed}, 2027. jan. 1-ig). Az UV pontos útvonala és indulásai ebből jönnek, a többi típusnál csak a lehetséges vonalakat adja meg a BKK. Részletek: <a href="https://bkk.hu/unnepijaratok" target="_blank" rel="noopener">bkk.hu/unnepijaratok</a></div>`;
   b.innerHTML=h;
+  b.querySelectorAll('details.sec > summary').forEach(s=>s.addEventListener('click',()=>{ const d=s.parentElement;
+    openSec[d.dataset.sec]=!d.open; try{localStorage.setItem('fv-sec',JSON.stringify(openSec))}catch(e){} }));
   b.querySelectorAll('.type').forEach(el=>el.onclick=()=>{
     const id=el.dataset.id; hidden.has(id)?hidden.delete(id):hidden.add(id);
     try{localStorage.setItem('fv-hidden',JSON.stringify([...hidden]))}catch(e){}
