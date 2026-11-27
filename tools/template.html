@@ -130,7 +130,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
     <button class="toggle" id="toggle" aria-expanded="true">Elrejt</button>
     <div class="datebar">
       <button id="prev" aria-label="Előző nap">‹</button>
-      <input type="date" id="date" min="2026-11-27" max="2027-01-10" aria-label="Nap">
+      <input type="date" id="date" min="2026-11-27" max="2027-01-01" aria-label="Nap">
       <button id="next" aria-label="Következő nap">›</button>
       <button id="today" class="today">Ma</button>
     </div>
@@ -142,8 +142,8 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 <script src="config.js" onerror="void 0"></script>
 <script>
 const DATA = /*DATA*/null;
-const SEASON = ['2026-11-27','2027-01-10'];
 const FEED_END = '2027-01-01';
+const SEASON = ['2026-11-27', FEED_END];
 // Plakát: „A villamosok az alábbi vonalakon közlekedhetnek” (BKK, 2026)
 const TYPES = [
   {id:'uv',  name:'Ganz UV',             color:'#ffc93c', lines:['1','2','12','14','19','42','47','49','50','56A','14-41','18','42-50','62A-69'], except:['12-24','12-31']},
@@ -239,32 +239,18 @@ let state = null;
 let openSec = {}; try{ openSec=JSON.parse(localStorage.getItem('fv-sec')||'{}')||{}; }catch(e){}
 
 function plan(day){
-  // returns {event, entries:[{type, key, sure}], uv:{route,days}|null, uvNote}
+  // Everything comes from BKK's GTFS: festive (❆) routes per day, typed as UV tram / bus / trolley.
   const res={entries:[],uv:null,uvNote:'',event:null,inSeason: day>=SEASON[0] && day<=SEASON[1]};
   if(!res.inSeason) return res;
-  const md=day.slice(5);
-  if(day==='2026-11-27'){
-    res.event='Ma este 18 óra után indul a fényflotta-karaván a Hungária kocsiszínből, minden típus az <b>1-es villamos</b> vonalán.';
-    TYPES.filter(t=>t.id!=='sgp').forEach(t=>res.entries.push({type:t,key:'1',sure:true}));
-  } else {
-    for(const t of TYPES){
-      if(t.except.includes(md) || (t.from && day<t.from)) continue;
-      if(t.id==='uv' && day<=FEED_END){
-        const f=Object.values(DATA.fest).find(f=>f.type==='0' && f.days[day.replace(/-/g,'')]);
-        if(f){ const key=f.name.replace('❆',''); res.uv={f,key,day:f.days[day.replace(/-/g,'')]};
-               res.entries.push({type:t,key,sure:true,fest:f}); }
-        else res.uvNote='A BKK menetrendje szerint ezen a napon nincs külön UV fényvillamos-járat.';
-        continue;
-      }
-      t.lines.forEach(k=>res.entries.push({type:t,key:k,sure:false}));
-    }
+  const dk=day.replace(/-/g,'');
+  for(const f of Object.values(DATA.fest)){
+    if(!f.days[dk]) continue;
+    const type = f.type==='0' ? TYPES.find(t=>t.id==='uv') : XTRA.find(x=>x.gtfs===f.type);
+    if(!type) continue;
+    res.entries.push({type,key:f.name,sure:true,fest:f});
+    if(f.type==='0') res.uv={f,key:f.name,day:f.days[dk]};
   }
-  if(day<=FEED_END){
-    for(const f of Object.values(DATA.fest)){
-      const xt=XTRA.find(x=>x.gtfs===f.type);
-      if(xt && f.days[day.replace(/-/g,'')]) res.entries.push({type:xt,key:f.name,sure:true,fest:f});
-    }
-  }
+  if(!res.entries.length) res.uvNote='A BKK menetrendje szerint ezen a napon nincs ünnepi járat. Az Élő gombbal megnézheted, jár-e most díszített jármű.';
   return res;
 }
 
@@ -313,7 +299,7 @@ function render(day, fit){
   document.getElementById('daylabel').textContent=label(day)+(day===todayStr()?' · ma':'');
   const b=document.getElementById('body'); let h='';
   if(!state.inSeason){
-    h+=`<div class="event">A fényvillamosok 2026. november 27. és 2027. január 10. között járnak. Válassz napot ebből az időszakból.</div>`;
+    h+=`<div class="event">A BKK menetrendi adata 2026. november 27. és 2027. január 1. között érhető el. Válassz napot ebből az időszakból.</div>`;
   }
   if(state.event) h+=`<div class="event">${state.event}</div>`;
   const dk=day.replace(/-/g,'');
@@ -338,21 +324,10 @@ function render(day, fit){
         s+=`<div class="run" style="--c:${e.type.color}">${typeBtn(e.type,[e],esc(f.desc),false)}
           <details class="times-d"><summary>Indulások</summary>${times}</details></div>`;
       }
-      h+=sec('sched','Menetrend szerint ma',sched.length,s,true);
+      h+=sec('sched',day===todayStr()?'Menetrend szerint ma':'Menetrend szerint',sched.length,s,true);
     } else if(state.uvNote) h+=`<div class="src">${state.uvNote}</div>`;
-    // 2) Tram types: caravan today, otherwise the lines each type may run on
-    const trams=TYPES.map(t=>({t,es:state.entries.filter(e=>e.type===t && !(e.fest))}));
-    let s='', n=0;
-    for(const {t,es} of trams){
-      if(t.id==='uv' && state.uv) continue;
-      const off=!es.length; if(!off) n++;
-      const status = off ? (t.from && day<t.from ? 'December 19-től jár' : 'Ezen a napon nem jár')
-                         : state.event ? 'A karavánban' : '';
-      s+=typeBtn(t,es,status,off);
-    }
-    h+=sec('trams', state.event?'Karaván az 1-esen':'Fényvillamosok: lehetséges vonalak', n, `<div class="types">${s}</div>`, !!state.event);
-    h+=sec('legend','Jelmagyarázat és forrás',null,`<div class="legend"><div><i></i>menetrend szerint közlekedik</div><div><i class="may"></i>ezen a vonalon tűnhet fel (a BKK nem adja meg előre, melyik nap)</div><div>Kattints egy vonalra vagy megállóra az útvonaltervhez.</div></div>
-      <div class="src">Forrás: BKK „Fényvillamosok közlekedése” plakát (2026) és a BKK nyilvános GTFS-menetrendje (${DATA.feed}, 2027. jan. 1-ig). Az UV, a Mikulásbusz, az ünnepi buszok és a fénytroli útvonala és indulásai ebből jönnek; a többi villamostípusnál a BKK csak a lehetséges vonalakat adja meg. Részletek: <a href="https://bkk.hu/unnepijaratok" target="_blank" rel="noopener">bkk.hu/unnepijaratok</a></div>`,false);
+    h+=sec('legend','Forrás',null,`<div class="legend"><div>Kattints egy vonalra vagy megállóra az útvonaltervhez.</div></div>
+      <div class="src">Menetrend: BKK nyilvános GTFS-adat (${DATA.feed}, 2027. jan. 1-ig). Élő helyzet: BKK FUTÁR (30 mp-enként). Részletek: <a href="https://bkk.hu/unnepijaratok" target="_blank" rel="noopener">bkk.hu/unnepijaratok</a></div>`,false);
   }
   b.innerHTML=h;
   if(typeof wireLive==='function') wireLive(b);
