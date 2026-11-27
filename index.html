@@ -268,7 +268,12 @@ function draw(){
   for(const e of state.entries){ if(hidden.has(e.type.id)) continue; (byKey[e.key+(XTRA.includes(e.type)?'#'+e.type.id:'')] ||= []).push(e); }
   const all=[];
   for(const list of Object.values(byKey)){
-    const e=list[0], key=e.key, geo=e.fest?e.fest.geo:geoFor(key);
+    const e=list[0], key=e.key;
+    // "56/61": BKK's calendar can't tell them apart. 61 runs on 56's track (Hűvösvölgy–Móricz), so 56 is drawn dashed underneath and 61 solid on top: solid = sure either way.
+    const alt=key.includes('/')?key.split('/'):null;
+    const geo=alt?geoFor(alt[alt.length-1]):(e.fest?e.fest.geo:geoFor(key));
+    if(alt) for(const k of alt.slice(0,-1)) for(const g of geoFor(k))
+      layer.addLayer(L.polyline(g,{color:(e.type.color),weight:4,opacity:.9,dashArray:'6 8',interactive:false}));
     const cols=[...new Set(list.flatMap(x=>x.type.stripes||[x.type.color]))];
     const live=list.every(x=>x.src==='live'), w=6, dash=14;
     for(const g of geo){
@@ -326,7 +331,7 @@ function render(day, fit){
       h+=sec('sched',day===todayStr()?'Ma közlekedik':'Ezen a napon közlekedik',sched.length,s,true);
     } else if(state.uvNote) h+=`<div class="src">${state.uvNote}</div>`;
     h+=sec('legend','Forrás',null,`<div class="legend"><div>Kattints egy vonalra vagy megállóra az útvonaltervhez.</div></div>
-      <div class="src">Menetrend: BKK ünnepi járatok oldal típusonkénti naptárai, az UV villamos, buszok és trolik indulásai a BKK GTFS-adatából (${DATA.feed}). Élő helyzet: BKK FUTÁR (30 mp-enként); ha élőben díszített jármű jár egy vonalon, az is kiemelve (szaggatottan) megjelenik. A Tatra 56-os és 61-es vonala a BKK naptárán azonos színű, ezért ezeken a napokon „56 vagy 61”. Részletek: <a href="https://bkk.hu/unnepijaratok" target="_blank" rel="noopener">bkk.hu/unnepijaratok</a></div>`,false);
+      <div class="src">Menetrend: BKK ünnepi járatok oldal típusonkénti naptárai, az UV villamos, buszok és trolik indulásai a BKK GTFS-adatából (${DATA.feed}). Élő helyzet: BKK FUTÁR (30 mp-enként); ha élőben díszített jármű jár egy vonalon, az is kiemelve (szaggatottan) megjelenik. A Tatra 56-os és 61-es vonala a BKK naptárán azonos színű, ezért ezeken a napokon „56 vagy 61”: a közös Hűvösvölgy–Móricz Zsigmond körtér szakasz folytonos, az 56-os budafoki vége szaggatott. Részletek: <a href="https://bkk.hu/unnepijaratok" target="_blank" rel="noopener">bkk.hu/unnepijaratok</a></div>`,false);
   }
   b.innerHTML=h;
   if(typeof wireLive==='function') wireLive(b);
