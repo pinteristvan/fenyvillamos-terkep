@@ -1,4 +1,4 @@
-import csv,collections,json,math,sys,zipfile,io
+import csv,collections,json,math,os,sys,zipfile,io
 G=sys.argv[1]
 def rd(n): return csv.DictReader(open(f'{G}/{n}',encoding='utf-8-sig'))
 routes={r['route_id']:r for r in rd('routes.txt')}
@@ -68,4 +68,6 @@ for rid in F:
     fest[rid]={'name':r['route_short_name'],'desc':r['route_desc'],'type':r['route_type'],
       'geo':geo(rid),'stops':stopset,
       'days':{d:{k:sorted(v) for k,v in dd.items()} for d,dd in deps.items()}}
-json.dump({'lines':lines,'fest':fest,'feed':'2871.20261127'},open(sys.argv[2],'w'),ensure_ascii=False,separators=(',',':'))
+rid={'BKK_'+k:v['route_short_name'] for k,v in routes.items()}
+feed=next(csv.DictReader(open(f'{G}/feed_info.txt',encoding='utf-8-sig')))['feed_version'] if os.path.exists(f'{G}/feed_info.txt') else ''
+json.dump({'lines':lines,'fest':fest,'feed':feed,'rid':rid},open(sys.argv[2],'w'),ensure_ascii=False,separators=(',',':'))

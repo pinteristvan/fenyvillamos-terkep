@@ -82,6 +82,18 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 .basemap{position:fixed;z-index:1000;right:max(12px,env(safe-area-inset-right,0px));top:max(12px,env(safe-area-inset-top,0px));display:flex;flex-direction:column;gap:6px}
 .basemap button{font:600 12.5px var(--body);color:var(--ink);background:var(--night);border:1px solid var(--line);border-radius:9px;padding:7px 10px;cursor:pointer}
 .basemap button[aria-pressed="true"]{border-color:var(--gold);color:var(--gold)}
+.veh{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--c);color:#111;font:800 10px var(--body);border:2px solid #fff;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 45%,transparent),0 0 16px var(--c)}
+.veh.stale{opacity:.5}
+@media (prefers-reduced-motion:no-preference){.veh{animation:pulse 2s ease-in-out infinite}}
+@keyframes pulse{50%{box-shadow:0 0 0 7px color-mix(in srgb,var(--c) 25%,transparent),0 0 22px var(--c)}}
+.live-box{display:grid;gap:6px;font-size:12.5px}
+.live-box input{font:13px var(--body);color:var(--ink);background:var(--night);border:1px solid var(--line);border-radius:8px;padding:7px 9px;min-width:0}
+.live-box .row{display:flex;gap:6px}
+.live-box button{font:600 12.5px var(--body);color:#1a1300;background:var(--gold);border:0;border-radius:8px;padding:0 12px;cursor:pointer}
+.live-list{display:grid;gap:4px}
+.live-item{display:flex;gap:8px;align-items:center;background:var(--night);border:1px solid var(--line);border-radius:8px;padding:6px 9px;cursor:pointer;color:var(--ink);font:inherit;text-align:left}
+.live-item i{width:10px;height:10px;border-radius:50%;flex:none}
+.live-item small{color:var(--muted);margin-left:auto;font-variant-numeric:tabular-nums}
 .ph{width:46px;height:46px;border-radius:9px;border:2px solid var(--gold);box-shadow:0 2px 10px rgba(0,0,0,.5);overflow:hidden;background:var(--night)}
 .ph img{width:100%;height:100%;object-fit:cover;display:block}
 .ph-pop img{display:block;width:260px;max-width:70vw;border-radius:8px;margin-bottom:6px}
@@ -105,6 +117,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
   <button data-bm="esri" aria-pressed="false">Esri</button>
   <button id="locate">Hol vagyok?</button>
   <button id="photos" aria-pressed="true" hidden>Fotók</button>
+  <button id="live" aria-pressed="false">Élő</button>
 </div>
 <aside class="panel" id="panel">
   <div class="head">
@@ -307,6 +320,7 @@ function render(day, fit){
         <span class="sw"></span><span><span class="nm">${esc(t.name)}</span>
         <span class="ln">${es.map(e=>`<span class="chip${e.sure?' sure':''}">${esc(e.fest?e.fest.name:e.key)}</span>`).join('')}</span>
         ${status?`<span class="st">${status}</span>`:''}</span></button>`;
+  if(typeof liveSection==='function' && liveOn) h+=sec('live','Élő helyzet',liveData?liveData.length:null,liveSection(),true);
   if(state.inSeason){
     // 1) Today's scheduled festive runs (UV tram, buses, trolleys) with departures folded away
     const sched=state.entries.filter(e=>e.sure && e.fest);
@@ -336,6 +350,7 @@ function render(day, fit){
       <div class="src">Forrás: BKK „Fényvillamosok közlekedése” plakát (2026) és a BKK nyilvános GTFS-menetrendje (${DATA.feed}, 2027. jan. 1-ig). Az UV, a Mikulásbusz, az ünnepi buszok és a fénytroli útvonala és indulásai ebből jönnek; a többi villamostípusnál a BKK csak a lehetséges vonalakat adja meg. Részletek: <a href="https://bkk.hu/unnepijaratok" target="_blank" rel="noopener">bkk.hu/unnepijaratok</a></div>`,false);
   }
   b.innerHTML=h;
+  if(typeof wireLive==='function') wireLive(b);
   b.querySelectorAll('details.sec > summary').forEach(s=>s.addEventListener('click',()=>{ const d=s.parentElement;
     openSec[d.dataset.sec]=!d.open; try{localStorage.setItem('fv-sec',JSON.stringify(openSec))}catch(e){} }));
   b.querySelectorAll('.type').forEach(el=>el.onclick=()=>{
@@ -405,7 +420,81 @@ async function loadPhotos(){
   if(!n) showPhotoNote('Az albumban még nincs helyadattal ellátott fotó.');
 }
 function showPhotoNote(s){ const d=document.createElement('div'); d.className='ph-note'; d.textContent=s; document.body.appendChild(d); setTimeout(()=>d.remove(),8000); }
+
+// --- Live positions of the festive vehicles (BKK FUTÁR). Key: config.js (futarKey) or entered on this device; self-hosted: proxy (futarProxy) adds it.
+const LIVE_TYPES = Object.fromEntries([...TYPES,...XTRA].map(t=>[t.id,t]));
+const PLATES = Object.assign({ V2202:'caf', V1347:'kcsv', V4064:'tat', V2038:'comb', V1608:'tw', JARMU1:'uv' }, CFG.plates||{});
+const liveLayer = L.layerGroup();
+var liveOn=false, liveTimer=null, liveData=null, liveErr='';
+function futarKey(){ if(CFG.futarKey) return CFG.futarKey; try{ return localStorage.getItem('fv-futar-key')||''; }catch(e){ return ''; } }
+function liveUrl(){
+  const q='lat=47.4979&lon=19.0802&radius=20000&includeReferences=false';
+  if(CFG.futarProxy) return `${CFG.futarProxy}/vehicles?${q}`;
+  const k=futarKey(); if(!k) return null;
+  return `https://go.bkk.hu/api/query/v1/ws/otp/api/where/vehicles-for-location.json?${q}&key=${encodeURIComponent(k)}`;
+}
+function classify(v){
+  const plate=v.licensePlate||'', rid=v.routeId||'';
+  if(PLATES[plate]) return PLATES[plate];
+  if(rid.startsWith('BKK_F')){ const n=rid.slice(5); return n.startsWith('3')?'uv':n.startsWith('4')?'troli':'busz'; }
+  if(/Mobil OBU/i.test(v.label||'') && /^BKK_3\d/.test(rid)) return 'uv';
+  return null;
+}
+async function liveTick(){
+  const url=liveUrl(); if(!url){ liveErr='nokey'; render(document.getElementById('date').value,false); return; }
+  try{
+    const r=await fetch(url); const d=await r.json();
+    if(!r.ok || d.code && d.code!==200) throw new Error(d.text||r.status);
+    const now=Date.now()/1000;
+    liveData=(d.data?.list||[]).map(v=>({v,type:classify(v)})).filter(x=>x.type && x.v.location && now-(x.v.lastUpdateTime||now)<600);
+    liveErr='';
+  }catch(e){ liveErr=String(e.message||e); console.warn('FUTÁR',e); }
+  drawLive(); render(document.getElementById('date').value,false);
+}
+function drawLive(){
+  liveLayer.clearLayers(); if(!liveData) return;
+  const now=Date.now()/1000;
+  for(const {v,type} of liveData){
+    const t=LIVE_TYPES[type]||XTRA[0], line=DATA.rid?.[v.routeId]||'';
+    const stale=now-(v.lastUpdateTime||now)>120;
+    const m=L.marker([v.location.lat,v.location.lon],{zIndexOffset:1000,icon:L.divIcon({className:'',html:`<div class="veh${stale?' stale':''}" style="--c:${t.color}">${esc(line)}</div>`,iconSize:[30,30],iconAnchor:[15,15]})});
+    const ago=Math.max(0,Math.round(now-(v.lastUpdateTime||now)));
+    m.bindPopup(`<h3>${esc(t.name)}</h3><div class="pd">${esc(line?line+'-es vonal · ':'')}${esc(v.licensePlate||'')} · ${esc(v.label||'')}</div><div class="pd">Helyzet ${ago} mp-e frissült</div><a class="go" href="${gmaps(v.location.lat.toFixed(5),v.location.lon.toFixed(5))}" target="_blank" rel="noopener">Útvonalterv ide</a>`);
+    m._fvPlate=v.licensePlate; m.addTo(liveLayer);
+  }
+  document.getElementById('live').textContent=liveOn?`Élő (${liveData.length})`:'Élő';
+}
+function setLive(on){
+  liveOn=on; document.getElementById('live').setAttribute('aria-pressed',on);
+  try{localStorage.setItem('fv-live',on?'on':'off')}catch(e){}
+  clearInterval(liveTimer);
+  if(on){ liveLayer.addTo(map); liveTick(); liveTimer=setInterval(()=>{ if(!document.hidden) liveTick(); },30000); }
+  else { liveLayer.remove(); document.getElementById('live').textContent='Élő'; render(document.getElementById('date').value,false); }
+}
+document.addEventListener('visibilitychange',()=>{ if(liveOn && !document.hidden) liveTick(); });
+document.getElementById('live').onclick=()=>setLive(!liveOn);
+function liveSection(){
+  if(!liveOn) return '';
+  let s='';
+  if(liveErr==='nokey'){
+    s=`<div class="live-box"><div>Az élő helyzethez BKK FUTÁR API-kulcs kell (ingyenes: <a href="https://opendata.bkk.hu" target="_blank" rel="noopener">opendata.bkk.hu</a>). Csak ezen az eszközön tárolódik.</div>
+      <div class="row"><input id="futar-key" type="password" autocomplete="off" placeholder="API-kulcs" aria-label="BKK API-kulcs"><button id="futar-save">Mentés</button></div></div>`;
+  } else if(liveErr){
+    s=`<div class="src">Az élő adat most nem érhető el (${esc(liveErr)}). 30 másodperc múlva újrapróbálja.</div>`;
+  } else if(liveData){
+    s=liveData.length?'<div class="live-list">'+liveData.map(({v,type})=>{const t=LIVE_TYPES[type]||XTRA[0];return `<button class="live-item" data-plate="${esc(v.licensePlate||'')}"><i style="background:${t.color}"></i>${esc(t.name)} <b>${esc(DATA.rid?.[v.routeId]||'')}</b><small>${esc(v.licensePlate||'')}</small></button>`}).join('')+'</div>'
+      :'<div class="src">Most egyetlen ünnepi jármű sincs forgalomban a FUTÁR szerint.</div>';
+    s+=`<div class="src">Frissítve: ${new Date().toLocaleTimeString('hu-HU')} · 30 mp-enként frissül. A felismerés pályaszám és ünnepi viszonylat alapján történik, egy-egy jármű kimaradhat.</div>`;
+  } else s='<div class="src">Betöltés…</div>';
+  return s;
+}
+function wireLive(b){
+  const sv=b.querySelector('#futar-save');
+  if(sv) sv.onclick=()=>{ const k=b.querySelector('#futar-key').value.trim(); if(!k) return; try{localStorage.setItem('fv-futar-key',k)}catch(e){ CFG.futarKey=k; } liveErr=''; liveTick(); };
+  b.querySelectorAll('.live-item').forEach(el=>el.onclick=()=>{ const m=liveLayer.getLayers().find(x=>x._fvPlate===el.dataset.plate); if(m){ map.setView(m.getLatLng(),Math.max(map.getZoom(),15)); m.openPopup(); } });
+}
 loadPhotos();
+try{ if(localStorage.getItem('fv-live')==='on') setLive(true); }catch(e){}
 </script>
 </body>
 </html>
