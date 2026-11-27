@@ -121,11 +121,14 @@ const TYPES = [
   {id:'tat', name:'Tatra',               color:'#b18cff', lines:['1','12','14','41','56','59','61'], except:['12-24']},
   {id:'sgp', name:'Fogaskerekű (SGP)',   color:'#2ee6c8', lines:['60'], except:['12-24'], from:'2026-12-19'},
 ];
-const BUS = {id:'bus', name:'Fénybusz, fénytroli, Mikulásbusz', color:'#ffffff'};
+const XTRA = [
+  {id:'busz', name:'Mikulásbusz / ünnepi busz', color:'#2563eb', gtfs:'3'},
+  {id:'troli',name:'Fénytroli', color:'#84cc16', gtfs:'11'},
+];
 const HU_DAYS=['vasárnap','hétfő','kedd','szerda','csütörtök','péntek','szombat'];
 const HU_MON=['január','február','március','április','május','június','július','augusztus','szeptember','október','november','december'];
 
-const hidden = new Set(['bus']);
+const hidden = new Set();
 try{ JSON.parse(localStorage.getItem('fv-hidden')||'null')?.forEach(x=>hidden.add(x)); }catch(e){}
 
 const map = L.map('map',{zoomControl:false,preferCanvas:false}).setView([47.497,19.06],12);
@@ -222,8 +225,10 @@ function plan(day){
     }
   }
   if(day<=FEED_END){
-    for(const f of Object.values(DATA.fest)) if(f.type!=='0' && f.days[day.replace(/-/g,'')])
-      res.entries.push({type:BUS,key:f.name,sure:true,fest:f});
+    for(const f of Object.values(DATA.fest)){
+      const xt=XTRA.find(x=>x.gtfs===f.type);
+      if(xt && f.days[day.replace(/-/g,'')]) res.entries.push({type:xt,key:f.name,sure:true,fest:f});
+    }
   }
   return res;
 }
@@ -238,8 +243,8 @@ function popupHtml(e,latlng,types){
 function draw(){
   layer.clearLayers();
   const byKey={};
-  for(const e of state.entries){ if(hidden.has(e.type.id)) continue; (byKey[e.key+(e.type.id==='bus'?'#b':'')] ||= []).push(e); }
-  const order=[...TYPES.map(t=>t.id),'bus'];
+  for(const e of state.entries){ if(hidden.has(e.type.id)) continue; (byKey[e.key+(XTRA.includes(e.type)?'#'+e.type.id:'')] ||= []).push(e); }
+  const order=[...TYPES,...XTRA].map(t=>t.id);
   const sureLayers=[];
   for(const [k,list] of Object.entries(byKey)){
     list.sort((a,b)=>order.indexOf(a.type.id)-order.indexOf(b.type.id));
@@ -282,14 +287,20 @@ function render(day, fit){
     for(const [dir,times] of Object.entries(state.uv.day)) h+=`<div class="dir"><b>${esc(dir)}</b><span class="times">${times.join(' · ')}</span></div>`;
     h+=`</div>`;
   } else if(state.uvNote && state.inSeason) h+=`<div class="src">${state.uvNote}</div>`;
+  for(const e of state.entries.filter(e=>XTRA.includes(e.type) && !hidden.has(e.type.id))){
+    const f=e.fest, dd=f.days[document.getElementById('date').value.replace(/-/g,'')]||{};
+    h+=`<div class="uv" style="--c:${e.type.color}"><h2 style="color:var(--ink)"><span class="sw" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${e.type.color};margin-right:6px"></span>${esc(e.type.name)}: ${esc(f.name)}</h2><div class="pd">${esc(f.desc)}</div>`;
+    for(const [dir,times] of Object.entries(dd)) h+=`<div class="dir"><b>${esc(dir)}</b><span class="times">${times.join(' · ')}</span></div>`;
+    h+=`</div>`;
+  }
   if(state.inSeason){
     h+='<div class="types">';
-    const groups=[...TYPES,BUS].map(t=>({t,es:state.entries.filter(e=>e.type===t)}));
+    const groups=[...TYPES,...XTRA].map(t=>({t,es:state.entries.filter(e=>e.type===t)}));
     for(const {t,es} of groups){
-      if(t===BUS && !es.length) continue;
+      if(XTRA.includes(t) && !es.length) continue;
       const off=!es.length;
       const status = off ? (t.from && state.inSeason && parse(document.getElementById('date').value)<parse(t.from) ? 'December 19-től jár' : 'Ezen a napon nem jár')
-                         : es.some(e=>e.sure) ? (state.event?'A karavánban':'Menetrend szerint') : 'Ezeken a vonalakon tűnhet fel';
+                         : es.some(e=>e.sure) ? (state.event&&!XTRA.includes(t)?'A karavánban':'Menetrend szerint') : 'Ezeken a vonalakon tűnhet fel';
       h+=`<button class="type" data-id="${t.id}" aria-pressed="${!hidden.has(t.id)&&!off}" ${off?'disabled':''} style="--c:${t.color}">
         <span class="sw"></span><span><span class="nm">${esc(t.name)}</span>
         <span class="ln">${es.map(e=>`<span class="chip${e.sure?' sure':''}">${esc(e.fest?e.fest.name:e.key)}</span>`).join('')}</span>
