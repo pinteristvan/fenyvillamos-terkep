@@ -423,7 +423,7 @@ function showPhotoNote(s){ const d=document.createElement('div'); d.className='p
 
 // --- Live positions of the festive vehicles (BKK FUTÁR). Key: config.js (futarKey) or entered on this device; self-hosted: proxy (futarProxy) adds it.
 const LIVE_TYPES = Object.fromEntries([...TYPES,...XTRA].map(t=>[t.id,t]));
-const PLATES = Object.assign({ V2202:'caf', V1347:'kcsv', V4064:'tat', V2038:'comb', V1608:'tw', JARMU1:'uv' }, CFG.plates||{});
+const PLATES = Object.assign({ V2202:'caf', V1347:'kcsv', V4064:'tat', V2038:'comb', V1608:'tw', V1441:'ics', JARMU1:'uv' }, CFG.plates||{});
 const liveLayer = L.layerGroup();
 var liveOn=false, liveTimer=null, liveData=null, liveErr='';
 function futarKey(){ if(CFG.futarKey) return CFG.futarKey; try{ return localStorage.getItem('fv-futar-key')||''; }catch(e){ return ''; } }
