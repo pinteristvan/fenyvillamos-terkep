@@ -453,21 +453,35 @@ function drawLive(){
   }
   document.getElementById('live').textContent=liveOn?`Élő (${liveData.length})`:'Élő';
 }
-// Live polling only runs in the day's active window: from 30 min before the first scheduled festive departure
+// Live polling only runs in the day's active window: from 30 min before the first scheduled festive departure, but not before 30 min before sunset,
 // to 90 min after the last one (trams without GTFS times: 15:30–23:00). After the last departure it stops early
 // once two polls in a row find no decorated vehicle. "Frissítés most" polls for 15 minutes outside the window.
-const LIVE_PRE=30, LIVE_POST=90, TRAM_WIN=['15:30','23:00'];
+const LIVE_PRE=30, LIVE_POST=90, TRAM_WIN=['15:00','23:00'];
 var liveTimerOn=false, liveDoneDay='', liveEmpty=0, liveForceUntil=0;
 const hm=t=>{ const [h,m]=t.split(':').map(Number); return h*60+m; };
 const fmtHm=m=>`${Math.floor(m/60)%24}:${String(m%60).padStart(2,'0')}`;
 function bpNow(){ const t=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Budapest',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()); return hm(t); }
+// Sunset in Budapest (NOAA-style approximation, ±2 min), as Budapest local minutes after midnight.
+function sunsetMin(day){
+  const r=Math.PI/180, lat=47.4979, lng=19.0402, [y,mo,d]=day.split('-').map(Number);
+  const n=(Date.UTC(y,mo-1,d,12)-Date.UTC(2000,0,1,12))/864e5 - lng/360;
+  const M=(357.5291+0.98560028*n)%360, C=1.9148*Math.sin(M*r)+0.02*Math.sin(2*M*r)+0.0003*Math.sin(3*M*r);
+  const lam=(M+C+282.9372)%360, jt=n+0.0053*Math.sin(M*r)-0.0069*Math.sin(2*lam*r);
+  const dec=Math.asin(Math.sin(lam*r)*Math.sin(23.4397*r));
+  const w=Math.acos((Math.sin(-0.833*r)-Math.sin(lat*r)*Math.sin(dec))/(Math.cos(lat*r)*Math.cos(dec)))/r;
+  const t=new Date(Date.UTC(2000,0,1,12)+(jt+w/360)*864e5);
+  return hm(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Budapest',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t));
+}
 function liveWindow(day){
   const dk=day.replace(/-/g,''); let a=1e9, b=-1;
   for(const f of Object.values(DATA.fest)){ const dd=f.days[dk]; if(!dd) continue;
     for(const ts of Object.values(dd)) for(const t of ts){ const m=hm(t); if(m<a) a=m; if(m>b) b=m; } }
   if(b>=0){ a-=LIVE_PRE; b+=LIVE_POST; }
   if((BKK_DAYS[day]||[]).length){ a=Math.min(a,hm(TRAM_WIN[0])); b=Math.max(b,hm(TRAM_WIN[1])); }
-  return b<0?null:[a,b];
+  if(b<0) return null;
+  // Lights only make sense in the dark: never start before half an hour before sunset (daytime Mikulásbusz: "Frissítés most").
+  a=Math.max(a, sunsetMin(day)-LIVE_PRE);
+  return a<b?[a,b]:null;
 }
 function liveShouldRun(){
   if(!liveOn) return false;
@@ -497,7 +511,7 @@ function liveSection(){
     const day=todayStr(), w=liveWindow(day), n=bpNow();
     let nx=null; for(let i=1;i<=14 && !nx;i++){ const d=addDays(day,i), ww=liveWindow(d); if(ww) nx=[d,ww[0]]; }
     const next=nx?(nx[0]===addDays(day,1)?'holnap ':label(nx[0]).replace(/^\d+\. /,'')+' ')+fmtHm(nx[1])+'-kor':'';
-    if(w && n<w[0] && liveDoneDay!==day) s=`<div class="src">Az élő figyelés ma ${fmtHm(w[0])}-kor indul, fél órával az első menetrendi indulás előtt.</div>`;
+    if(w && n<w[0] && liveDoneDay!==day) s=`<div class="src">Az élő figyelés ma ${fmtHm(w[0])}-kor indul (fél órával napnyugta, illetve az első menetrendi indulás előtt).</div>`;
     else if(w) s=`<div class="src">Mára véget ért az élő figyelés${liveDoneDay===day?' (az utolsó menetrendi járat után már nem látszott díszített jármű)':''}.${next?` Legközelebb ${next} indul.`:''}</div>`;
     else s=`<div class="src">Ma nincs menetrend szerinti ünnepi járat, ezért az élő figyelés nem fut.${next?` Legközelebb ${next} indul.`:''}</div>`;
     return s+`<button class="live-now" id="liveNow">Frissítés most (15 percig figyel)</button>`;
