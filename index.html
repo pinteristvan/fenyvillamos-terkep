@@ -245,7 +245,7 @@ function plan(day){
   if(day===todayStr() && liveOn && liveData){
     const covered=new Set(res.entries.flatMap(e=>[e.key,...e.key.split(/[-\/]/)]));
     for(const {v,type} of liveData){
-      const line=DATA.rid?.[v.routeId]; if(!line || covered.has(line)) continue;
+      const line=(DATA.rid?.[v.routeId]||'').replace('❆',''); if(!line || covered.has(line)) continue;
       const t=TYPES.find(x=>x.id===type)||XTRA.find(x=>x.id===type); if(!t) continue;
       covered.add(line); res.entries.push({type:t,key:line,src:'live',fest:festByName(line)||null});
     }
@@ -320,16 +320,22 @@ function render(day, fit){
     // 1) Today's scheduled festive runs (UV tram, buses, trolleys) with departures folded away
     const sched=state.entries;
     if(sched.length){
-      let s='';
-      for(const e of sched){
+      // Two groups: ❆ festive routes (BKK timetable with departures, also visible live) and the other decorated trams
+      // (BKK per-type calendar only: the line is known, but FUTÁR doesn't mark the vehicle, so it isn't shown live).
+      const runHtml=e=>{
         const f=e.fest, dd=f?.days?.[dk]||{};
         let times='';
         for(const [dir,ts] of Object.entries(dd)) times+=`<div class="dir"><b>${esc(dir)}</b><span class="times">${ts.join(' · ')}</span></div>`;
         const st=(e.src==='live'?'Élő adat szerint most itt jár · ':'')+esc(f?f.desc:descFor(e.key));
-        s+=`<div class="run" style="--c:${e.type.color}">${typeBtn(e.type,[e],st,false)}
+        return `<div class="run" style="--c:${e.type.color}">${typeBtn(e.type,[e],st,false)}
           ${times?`<details class="times-d"><summary>Indulások</summary>${times}</details>`:''}</div>`;
-      }
-      h+=sec('sched',day===todayStr()?'Ma közlekedik':'Ezen a napon közlekedik',sched.length,s,true);
+      };
+      const fest=sched.filter(e=>e.fest||e.src==='live'), cal=sched.filter(e=>!(e.fest||e.src==='live'));
+      const today=day===todayStr();
+      if(fest.length) h+=sec('sched',(today?'Ma':'Ezen a napon')+': ❆ ünnepi járatok',fest.length,
+        fest.map(runHtml).join('')+'<div class="src">Menetrend indulásokkal; élőben is látszanak.</div>',true);
+      if(cal.length) h+=sec('cal',(today?'Ma':'Ezen a napon')+': díszített villamosok',cal.length,
+        cal.map(runHtml).join('')+'<div class="src">A BKK naptára szerint ezen a vonalon jár a díszített kocsi. Élőben nem látszanak, mert a BKK élő adata nem jelöli őket díszítettként.</div>',true);
     } else if(state.uvNote) h+=`<div class="src">${state.uvNote}</div>`;
     h+=sec('legend','Forrás',null,`<div class="legend"><div>Kattints egy vonalra vagy megállóra az útvonaltervhez.</div></div>
       <div class="src">Menetrend: BKK ünnepi járatok oldal típusonkénti naptárai, az UV villamos, buszok és trolik indulásai a BKK GTFS-adatából (${DATA.feed}). Élő helyzet: BKK FUTÁR (30 mp-enként); ha élőben ünnepi (❆) járat jár egy menetrenden kívüli vonalon, az is kiemelve (szaggatottan) megjelenik. A Tatra 56-os és 61-es vonala a BKK naptárán azonos színű, ezért ezeken a napokon „56 vagy 61”: a közös Hűvösvölgy–Móricz Zsigmond körtér szakasz folytonos, az 56-os budafoki vége szaggatott. Részletek: <a href="https://bkk.hu/unnepijaratok" target="_blank" rel="noopener">bkk.hu/unnepijaratok</a></div>`,false);
