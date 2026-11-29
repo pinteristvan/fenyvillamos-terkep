@@ -408,7 +408,7 @@ function showPhotoNote(s){ const d=document.createElement('div'); d.className='p
 
 // --- Live positions of the festive vehicles (BKK FUTÁR). The API key lives in a backend proxy (Cloudflare Worker or self-hosted Nginx): config.js futarProxy.
 const LIVE_TYPES = Object.fromEntries([...TYPES,...XTRA].map(t=>[t.id,t]));
-const PLATES = Object.assign({ V2202:'caf', V1347:'kcsv', V4064:'tat', V2038:'comb', V1608:'tw', V1441:'ics', JARMU1:'uv' }, CFG.plates||{});
+const PLATES = Object.assign({ V2202:'caf', V1347:'kcsv', V4064:'tat', V2038:'comb', V1608:'tw', V1441:'ics' }, CFG.plates||{});
 const liveLayer = L.layerGroup();
 var liveOn=false, liveTimer=null, liveData=null, liveErr='';
 try{ localStorage.removeItem('fv-futar-key'); }catch(e){}
@@ -419,7 +419,9 @@ function classify(v){
   const plate=v.licensePlate||'', rid=v.routeId||'';
   if(PLATES[plate]) return PLATES[plate];
   if(rid.startsWith('BKK_F')){ const n=rid.slice(5); return n.startsWith('3')?'uv':n.startsWith('4')?'troli':'busz'; }
-  if(/Mobil OBU/i.test(v.label||'') && /^BKK_3\d/.test(rid)) return 'uv';
+  // The UV tram has no fleet number in FUTÁR, only a temporary "Mobil OBU" unit (JARMU1, ...), which is also used on ordinary buses.
+  // Count it only on a tram route and on an extra (non-timetable) trip, like the opening caravan; ❆ routes are handled above.
+  if(/Mobil OBU/i.test(v.label||'') && /^BKK_3\d/.test(rid) && !/^BKK_D/.test(v.tripId||'')) return 'uv';
   return null;
 }
 async function liveTick(){
