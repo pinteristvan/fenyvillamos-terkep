@@ -119,6 +119,8 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(-
 <body>
 <div id="map" role="application" aria-label="Budapest térkép a fényvillamosok vonalaival"></div>
 <div class="basemap" role="group" aria-label="Alaptérkép">
+  <button data-bm="dark" aria-pressed="false" hidden>Sötét</button>
+  <button data-bm="light" aria-pressed="false" hidden>Világos</button>
   <button data-bm="osm" aria-pressed="true">OSM</button>
   <button data-bm="esri" aria-pressed="false">Esri</button>
   <button id="locate">Hol vagyok?</button>
@@ -170,23 +172,36 @@ try{ JSON.parse(localStorage.getItem('fv-hidden')||'null')?.forEach(x=>hidden.ad
 
 const map = L.map('map',{zoomControl:false,preferCanvas:false}).setView([47.497,19.06],12);
 L.control.zoom({position:'bottomright'}).addTo(map);
+// Basemaps. CARTO (Dark Matter / Voyager) comes through our own tile proxy that holds the API key (config.js tileProxy, worker-carto/).
 // tile.openstreetmap.org expects a valid Referer header, so it works only when the page is served from a website (http/https).
-// Opened as a local file, the page falls back to Esri's keyless street map.
+// Opened as a local file, the page falls back to Esri's keyless street map. Any basemap that keeps failing falls back to the next one.
 const ATTR='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> közreműködők';
+const CARTO_ATTR=ATTR+', © <a href="https://carto.com/attribution/">CARTO</a>';
 const LOCAL = location.protocol==='file:';
+const TILES = (window.FV_CONFIG||{}).tileProxy || '';
 const BASES={
   osm:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:ATTR}),
   esri:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Térkép: © Esri, HERE, Garmin, © OpenStreetMap közreműködők, GIS-felhasználói közösség'}),
 };
-let base=null, osmErr=0;
-BASES.osm.on('tileerror',()=>{ if(++osmErr===3 && base==='osm') setBase('esri'); });
-function setBase(k){
+const FALLBACK={osm:'esri'};
+if(TILES && !LOCAL){
+  BASES.dark=L.tileLayer(TILES+'/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:20,attribution:CARTO_ATTR});
+  BASES.light=L.tileLayer(TILES+'/voyager/{z}/{x}/{y}{r}.png',{maxZoom:20,attribution:CARTO_ATTR});
+  FALLBACK.dark=FALLBACK.light='osm';
+  document.querySelectorAll('[data-bm="dark"],[data-bm="light"]').forEach(b=>b.hidden=false);
+}
+let base=null;
+for(const k in FALLBACK){ let err=0; BASES[k].on('tileerror',()=>{ if(++err===3 && base===k) setBase(FALLBACK[k]); }); }
+function setBase(k,save){
+  if(!BASES[k]) k=LOCAL?'esri':'osm';
   if(base) BASES[base].remove(); base=k; BASES[k].addTo(map);
   document.querySelectorAll('[data-bm]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.bm===k));
+  if(save) try{ localStorage.setItem('fv-base',k); }catch(e){}
 }
-document.querySelectorAll('[data-bm]').forEach(b=>b.onclick=()=>setBase(b.dataset.bm));
+document.querySelectorAll('[data-bm]').forEach(b=>b.onclick=()=>setBase(b.dataset.bm,true));
 if(LOCAL) document.querySelector('[data-bm="osm"]').hidden=true;
-setBase(LOCAL?'esri':'osm');
+let savedBase=null; try{ savedBase=localStorage.getItem('fv-base'); }catch(e){}
+setBase(savedBase || (BASES.dark?'dark':LOCAL?'esri':'osm'));
 
 let me=null;
 document.getElementById('locate').onclick=()=>{
