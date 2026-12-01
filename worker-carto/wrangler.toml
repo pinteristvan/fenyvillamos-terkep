@@ -1,0 +1,9 @@
+name = "fenyvillamos-carto"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+# Tesztre a workers.dev cím elég: https://fenyvillamos-carto.<fiók>.workers.dev
+# Élesben saját domain (pl. fenyvillamos-tiles.pinterphoto.com), ott a Cloudflare-gyorsítótár is teljesen működik:
+# routes = [{ pattern = "fenyvillamos-tiles.pinterphoto.com", custom_domain = true }]
+
+# A kulcs NEM ide kerül, hanem titokként:  npx wrangler secret put CARTO_KEY
